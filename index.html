@@ -776,7 +776,6 @@ function alertaForte(texto){
       desenharFavicon(piscaOn);
     }, 1000);
   }
-  if (!repeteT) repeteT = setInterval(() => { if (!document.hasFocus()) tocarSom(); }, 60000);
 }
 function pararAlertaForte(){
   clearInterval(piscaT); clearInterval(repeteT); piscaT = repeteT = null; piscaOn = false;
