@@ -842,7 +842,7 @@ function alertar(n){
   if (n.tarefa_id) S.destacar.add(n.tarefa_id);
   tocarSom();
   toast(n.texto, { titulo: TITULO_ALERTA[n.tipo] || 'Aviso', icone: ICONE[n.tipo] || 'bell', tipo: n.tipo==='concluida' ? 'sucesso' : 'info',
-    tempo: n.tipo === 'status' ? 10000 : (document.hasFocus() ? 12000 : 0), aoClicar: () => abrirDestinoNotif(n) });
+    tempo: 5000, aoClicar: () => abrirDestinoNotif(n) });
   notificarWindows(TITULO_ALERTA[n.tipo] || 'Agicon Tarefas', n.texto, 'agicon-' + n.id, () => abrirDestinoNotif(n));
   alertaForte(TITULO_ALERTA[n.tipo] || 'Novo aviso');
   atualizarSino(true);
