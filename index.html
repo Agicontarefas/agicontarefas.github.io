@@ -252,6 +252,50 @@
   .pdf-linha span{flex:1;overflow-wrap:anywhere}
   .pdf-linha code{font-size:12px;color:var(--suave)}
   .chip-bt{border:0;cursor:pointer;font-family:inherit}
+  .gob-topo{display:flex;align-items:center;gap:12px;margin:-4px 0 14px}.gob-topo .nota{flex:1;margin:0}
+  .gob-cards{display:grid;grid-template-columns:repeat(3,1fr);gap:16px;margin-bottom:18px}
+  .gob-card{display:flex;align-items:center;gap:14px;border:0;border-radius:16px;padding:20px 22px;color:#fff;cursor:pointer;font:inherit;text-align:right;box-shadow:var(--sombra);transition:transform .12s, box-shadow .12s;outline:3px solid transparent;outline-offset:2px}
+  .gob-card:hover{transform:translateY(-2px)}.gob-card.sel{outline-color:var(--marinho)}
+  .gob-card.verde{background:#43a047}.gob-card.laranja{background:#ffa000}.gob-card.vermelho{background:#dc3545}
+  .gob-card .gi{width:44px;height:44px;border-radius:10px;background:rgba(255,255,255,.22);display:grid;place-items:center;flex:none}
+  .gob-card .gi .i{width:22px;height:22px}
+  .gob-card .gv{flex:1;display:flex;flex-wrap:wrap;justify-content:flex-end;align-items:center;gap:6px}
+  .gob-card .gv b{font-size:30px;line-height:1}
+  .gob-card .gv em{font-style:normal;font-size:11.5px;font-weight:700;background:rgba(255,255,255,.9);color:inherit;border-radius:10px;padding:2px 8px}
+  .gob-card.vermelho .gv em{color:#dc3545}.gob-card.laranja .gv em{color:#c77c00}.gob-card.verde .gv em{color:#2e7d32}
+  .gob-card .gv small{flex-basis:100%;font-size:13.5px;font-weight:700}
+  .gob-painel{background:#fff;border-radius:16px;box-shadow:var(--sombra);padding:16px 18px}
+  .gob-chips{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-bottom:12px}
+  .gob-chips .lab{display:flex;align-items:center;gap:6px;font-weight:700;color:var(--marinho);margin-right:4px}
+  .gob-chip{border:0;background:var(--prata-cl);border-radius:20px;padding:7px 14px;font:inherit;font-size:14px;color:var(--texto);cursor:pointer}
+  .gob-chip b{background:#fff;border-radius:10px;padding:0 7px;margin-left:4px;font-size:12px}
+  .gob-chip:hover{background:var(--marinho-cl)}.gob-chip.sel{background:var(--marinho);color:#fff}.gob-chip.sel b{color:var(--marinho)}
+  .gob-busca .filtros{margin-bottom:10px}
+  .gob-tab{width:100%;border-collapse:collapse;font-size:14px}
+  .gob-tab thead th{background:var(--prata-cl);text-align:left;padding:11px 12px;font-size:13px;color:var(--marinho);white-space:nowrap}
+  .gob-tab thead th:first-child{border-radius:10px 0 0 10px}.gob-tab thead th:last-child{border-radius:0 10px 10px 0}
+  .gob-tab td{padding:12px;border-bottom:1px solid var(--linha);vertical-align:middle}
+  .gob-tab tbody tr:hover{background:var(--marinho-cl2)}
+  .gob-tab .ord{border:0;background:none;font:inherit;font-weight:700;color:inherit;cursor:pointer;padding:0}
+  .gob-tab .ord span{color:var(--suave);font-weight:400}.gob-tab .ord span.on{color:var(--marinho);font-weight:700}
+  .gob-tab .lnk{border:0;background:none;padding:0;font:inherit;color:#1f6fd1;cursor:pointer;text-align:left;display:inline-flex;align-items:center;gap:6px}
+  .gob-tab .lnk:hover{text-decoration:underline}.gob-tab .lnk.nm{text-transform:uppercase}
+  .gob-tab .ni{white-space:nowrap}.gob-tab .ni .i{color:var(--suave)}.gob-tab .dt{white-space:nowrap}
+  .gob-tab .tags{display:flex;flex-wrap:wrap;gap:6px;margin-top:6px}
+  .gob-tag{background:#fde2e4;color:#8f2424;border-radius:8px;padding:3px 10px;font-size:13px}
+  .gob-tag.novo{background:#dc3545;color:#fff;font-weight:700}.gob-tag.ok{background:var(--verde-cl);color:var(--verde)}
+  .gob-err{font-size:12.5px;color:var(--suave)}
+  .gob-st{display:inline-flex;align-items:center;gap:6px;border-radius:20px;padding:5px 12px 5px 8px;font-size:12.5px;font-weight:700;white-space:nowrap}
+  .gob-st .i{width:16px;height:16px}
+  .gob-tab .acoes{white-space:nowrap}
+  .gob-tab .ib{border:0;background:none;width:36px;height:36px;border-radius:8px;color:#1f6fd1;cursor:pointer;display:inline-grid;place-items:center}
+  .gob-tab .ib:hover{background:var(--marinho-cl)}.gob-tab .ib:disabled{color:var(--linha);cursor:default;background:none}
+  .gob-tab .nada{text-align:center;color:var(--suave);padding:30px}
+  .gob-pags{display:flex;justify-content:center;align-items:center;gap:6px;margin-top:14px;color:var(--suave);font-size:14px}
+  .gob-pags>span:first-child{margin-right:10px}
+  .gob-pags .pg{border:0;background:none;min-width:36px;height:36px;border-radius:50%;font:inherit;color:var(--suave);cursor:pointer}
+  .gob-pags .pg.sel{background:var(--marinho-cl);color:var(--marinho);font-weight:700}.gob-pags .pg:disabled{opacity:.35;cursor:default}
+  @media (max-width:900px){.gob-cards{grid-template-columns:1fr}}
   .b-sitfis{background:var(--marinho-cl);color:var(--marinho)}
   .aviso-alerta{display:flex;align-items:center;gap:14px;background:#fff6e0;border:1px solid #f3d48a;color:#6b4a00;border-radius:14px;padding:12px 16px;margin-bottom:16px;font-size:14px}
   .aviso-alerta>svg.i{width:24px;height:24px;color:var(--laranja)}
@@ -1562,7 +1606,7 @@ document.addEventListener('visibilitychange', () => { if (!document.hidden && S.
 /* -------------------------- situação fiscal -------------------------- */
 const SIT_ORDEM = { 'Irregular':0, 'Regularizado':1, 'Verificar PDF':2, 'Erro na consulta':3, 'Regular':4 };
 const SIT_CLASSE = s => s === 'Regular' ? 'st-concluida' : s === 'Regularizado' ? 'pr-alta' : s === 'Irregular' ? 'pr-urgente' : 'st-cancelada';
-const CATS_SIT = ['Arrolamento de Bens','Omissão de Declaração','Dívida Ativa','Parcelamento','Processo Fiscal','Débito/Pendência'];
+const CATS_SIT = ['Arrolamento de Bens','Débito/Pendência','Dívida Ativa','Omissão de Declaração','Parcelamento','Processo Fiscal'];
 const fmtDoc = d => { d = String(d||'').replace(/\D/g,''); return d.length === 14 ? d.replace(/^(\d{2})(\d{3})(\d{3})(\d{4})(\d{2})$/, '$1.$2.$3/$4-$5') : d.length === 11 ? d.replace(/^(\d{3})(\d{3})(\d{3})(\d{2})$/, '$1.$2.$3-$4') : d; };
 const nomeSit = x => { const e = x.empresa_id && empresa(x.empresa_id); return e ? rotuloEmp(e) : (x.nome || fmtDoc(x.documento)); };
 const qtdPend = x => Object.values(x.pendencias || {}).reduce((a, b) => a + Number(b || 0), 0);
@@ -1572,38 +1616,76 @@ const dataBR = ts => ts ? new Date(ts).toLocaleDateString('pt-BR') : '—';
 function conteudoSituacao(){
   const todos = S.sitfis;
   if (!todos.length) return vazio(`Ainda não há consultas de situação fiscal.<br><small>O robô do SITFIS roda no PC do escritório nos dias 10 e 25 e envia o resultado para cá automaticamente.</small>`);
-  const cont = k => todos.filter(x => k === 'outros' ? !['Regular','Regularizado','Irregular'].includes(x.situacao) : x.situacao === k).length;
-  const ultima = todos.map(x => x.consultado_em).filter(Boolean).sort().pop();
-  const card = (k, rotulo, icone, cor, fundo) => `<button class="cartao sit-card ${S.sitFiltro===k?'sel':''}" data-acao="sit-filtro" data-id="${k}">
-      <div class="ic" style="background:${fundo};color:${cor}">${ic(icone)}</div><div><div class="v" style="color:${cor}">${cont(k)}</div><div class="r">${rotulo}</div></div></button>`;
+  const grupo = x => ['Regular','Regularizado','Irregular'].includes(x.situacao) ? x.situacao : 'outros';
+  const cont = k => todos.filter(x => grupo(x) === k).length;
+  const pct = k => todos.length ? Math.round(cont(k) * 100 / todos.length) : 0;
+  const card = (k, rotulo, icone, cls) => `<button class="gob-card ${cls} ${S.sitFiltro===k?'sel':''}" data-acao="sit-filtro" data-id="${k}" title="Filtrar">
+      <span class="gi">${ic(icone)}</span><span class="gv"><b>${cont(k)}</b>${pct(k) ? `<em>${pct(k)}%</em>` : ''}<small>${rotulo}</small></span></button>`;
   const q = semAcento(S.busca.trim());
-  let lista = todos.filter(x => !S.sitFiltro || (S.sitFiltro === 'outros' ? !['Regular','Regularizado','Irregular'].includes(x.situacao) : x.situacao === S.sitFiltro));
-  if (S.sitCat) lista = lista.filter(x => (x.categorias || []).includes(S.sitCat));
+  let lista = todos.filter(x => !S.sitFiltro || grupo(x) === S.sitFiltro);
+  if (S.sitCat === '__erro') lista = lista.filter(x => grupo(x) === 'outros');
+  else if (S.sitCat) lista = lista.filter(x => (x.categorias || []).includes(S.sitCat));
   if (q) lista = lista.filter(x => semAcento([nomeSit(x), x.nome, x.documento, fmtDoc(x.documento), Object.keys(x.pendencias||{}).join(' ')].join(' ')).includes(q));
-  lista.sort((a, b) => (SIT_ORDEM[a.situacao] ?? 9) - (SIT_ORDEM[b.situacao] ?? 9) || nomeSit(a).localeCompare(nomeSit(b)));
-  const catsCont = CATS_SIT.map(c => [c, todos.filter(x => (x.categorias||[]).includes(c)).length]).filter(([,n]) => n);
-  const linhas = lista.map(x => {
-    const n = qtdPend(x), novo = /NOVO:/.test(x.mudanca || ''), resolv = /Resolvido:/.test(x.mudanca || '');
-    return `<div class="item sf-item ${x.situacao==='Irregular'?'atrasada':''}" data-acao="sit-abrir" data-id="${esc(x.documento)}">
-      <div class="corpo">
-        <div class="tit">${esc(nomeSit(x))} <span class="chip ${SIT_CLASSE(x.situacao)}">${esc(x.situacao)}</span>
-          ${novo ? '<span class="chip pr-urgente">● Pendência nova</span>' : ''}${resolv ? '<span class="chip st-concluida">Resolvido</span>' : ''}</div>
-        <div class="meta"><span>${ic('predio')}${fmtDoc(x.documento)}</span>
-          ${n ? `<span class="atr">${ic('alerta')}${n} pendência(s)</span>` : ''}
-          ${(x.categorias||[]).map(c => `<span class="cat-tag">${esc(c)}</span>`).join('')}
-          ${x.erro ? `<span>${ic('alerta')}${esc(x.erro.slice(0, 90))}</span>` : ''}
-          <span>${ic('cal')}Consulta ${dataBR(x.consultado_em)}</span></div>
-      </div></div>`; }).join('');
-  return `<div class="resumo sit-resumo">
-      ${card('Irregular','Irregular','alerta','var(--vermelho)','var(--vermelho-cl)')}
-      ${card('Regularizado','Regularizado (suspensa)','relogio','var(--laranja)','var(--laranja-cl)')}
-      ${card('Regular','Regular','ok','var(--verde)','var(--verde-cl)')}
-      ${card('outros','Erro / verificar','ciclo','var(--suave)','var(--prata-cl)')}
+  const ord = S.sitOrd || { c:'status', d:1 };
+  const chave = { ni: x => x.documento, nome: x => nomeSit(x), data: x => x.consultado_em || '', status: x => String(SIT_ORDEM[x.situacao] ?? 9) + nomeSit(x) };
+  lista.sort((a, b) => chave[ord.c](a).localeCompare(chave[ord.c](b)) * ord.d);
+  const POR = 20, pags = Math.max(1, Math.ceil(lista.length / POR));
+  S.sitPag = Math.min(Math.max(1, S.sitPag || 1), pags);
+  const pagina = lista.slice((S.sitPag - 1) * POR, S.sitPag * POR);
+  const nErro = cont('outros');
+  const th = (c, t) => `<th><button class="ord" data-acao="sit-ord" data-id="${c}">${t} <span class="${ord.c===c?'on':''}">${ord.c===c ? (ord.d>0?'↑':'↓') : '↑↓'}</span></button></th>`;
+  const stIcone = s => s === 'Regular' ? 'ok' : s === 'Regularizado' ? 'relogio' : s === 'Irregular' ? 'proibido' : 'alerta';
+  const linhas = pagina.map(x => {
+    const novo = /NOVO:/.test(x.mudanca || ''), resolv = /Resolvido:/.test(x.mudanca || '');
+    const d = x.consultado_em ? new Date(x.consultado_em) : null;
+    return `<tr>
+      <td class="ni"><button class="lnk" data-acao="sit-abrir" data-id="${esc(x.documento)}">${ic('predio')}${fmtDoc(x.documento)}</button></td>
+      <td><button class="lnk nm" data-acao="sit-abrir" data-id="${esc(x.documento)}">${esc(nomeSit(x))}</button>
+        <div class="tags">${(x.categorias||[]).map(c => `<span class="gob-tag">${esc(c)}</span>`).join('')}
+          ${novo ? '<span class="gob-tag novo">● Pendência nova</span>' : ''}${resolv ? '<span class="gob-tag ok">Resolvido</span>' : ''}
+          ${x.erro ? `<span class="gob-err" title="${esc(x.erro)}">${esc(x.erro.slice(0, 80))}</span>` : ''}</div></td>
+      <td class="dt">${d ? d.toLocaleDateString('pt-BR') + ' ' + d.toLocaleTimeString('pt-BR', { hour:'2-digit', minute:'2-digit' }) : '—'}</td>
+      <td><span class="gob-st ${SIT_CLASSE(x.situacao)}">${ic(stIcone(x.situacao))}${esc(x.situacao)}</span></td>
+      <td class="acoes">
+        <button class="ib" data-acao="sit-abrir" data-id="${esc(x.documento)}" title="Ver detalhes">${ic('seta')}</button>
+        <button class="ib" data-acao="copiar-pdf" data-id="${esc(x.documento)}" title="Copiar caminho do PDF" ${x.pdf ? '' : 'disabled'}>${ic('baixar')}</button>
+        <button class="ib" data-acao="sit-tarefa" data-id="${esc(x.documento)}" title="Criar tarefa">${ic('plus')}</button>
+      </td></tr>`; }).join('');
+  const pg = (rot, n, dis, sel=false) => `<button class="pg ${sel?'sel':''}" data-acao="sit-pag" data-id="${n}" ${dis?'disabled':''}>${rot}</button>`;
+  const numeros = Array.from({ length: pags }, (_, k) => k + 1).filter(n => Math.abs(n - S.sitPag) <= 2 || n === 1 || n === pags);
+  return `<div class="gob-topo"><span class="nota">Última consulta: <b>${dataBR(todos.map(x => x.consultado_em).filter(Boolean).sort().pop())}</b> · o robô consulta nos dias 10 e 25</span>
+      <button class="btn" data-acao="sit-exportar">${ic('baixar')}Exportar</button></div>
+    <div class="gob-cards">
+      ${card('Regular','Regular','ok','verde')}
+      ${card('Regularizado','Regularizado (Exigibilidade Suspensa)','relogio','laranja')}
+      ${card('Irregular','Irregular','proibido','vermelho')}
     </div>
-    <p class="nota">Última consulta: <b>${dataBR(ultima)}</b> · ${todos.length} empresa(s) monitoradas. O robô consulta nos dias 10 e 25. Clique nos cartões ou nas categorias para filtrar.</p>
-    ${catsCont.length ? `<div class="cat-filtros">${catsCont.map(([c,n]) => `<button class="cat-f ${S.sitCat===c?'sel':''}" data-acao="sit-cat" data-id="${esc(c)}">${esc(c)} <b>${n}</b></button>`).join('')}${S.sitCat || S.sitFiltro ? `<button class="link" data-acao="sit-limpar">Limpar filtros</button>` : ''}</div>` : ''}
-    ${barraFiltros()}
-    ${linhas || vazio('Nenhuma empresa com esse filtro.')}`;
+    <div class="gob-painel">
+      <div class="gob-chips"><span class="lab">${ic('msg')}Pendências</span>
+        ${CATS_SIT.map(c => { const n = todos.filter(x => (x.categorias||[]).includes(c)).length;
+          return `<button class="gob-chip ${S.sitCat===c?'sel':''}" data-acao="sit-cat" data-id="${esc(c)}">${esc(c)}${n ? ` <b>${n}</b>` : ''}</button>`; }).join('')}
+        ${nErro ? `<button class="gob-chip ${S.sitCat==='__erro'?'sel':''}" data-acao="sit-cat" data-id="__erro">Erro na consulta <b>${nErro}</b></button>` : ''}
+        ${S.sitCat || S.sitFiltro || S.busca ? `<button class="link" data-acao="sit-limpar">Limpar filtros</button>` : ''}
+      </div>
+      <div class="gob-busca">${barraFiltros().replace('Buscar tarefa, cliente ou pessoa', 'Buscar empresa, CNPJ ou pendência')}</div>
+      <div class="scroll"><table class="gob-tab">
+        <thead><tr>${th('ni','NI')}${th('nome','Nome')}${th('data','Data Consulta')}${th('status','Status')}<th>Ações</th></tr></thead>
+        <tbody>${linhas || `<tr><td colspan="5" class="nada">Nenhuma empresa com esse filtro.</td></tr>`}</tbody></table></div>
+      <div class="gob-pags"><span>${lista.length} registro(s)</span>
+        ${pg('«', 1, S.sitPag === 1)}${pg('‹', S.sitPag - 1, S.sitPag === 1)}
+        ${numeros.map((n, k) => (k && n - numeros[k-1] > 1 ? '<span>…</span>' : '') + pg(n, n, false, n === S.sitPag)).join('')}
+        ${pg('›', S.sitPag + 1, S.sitPag === pags)}${pg('»', pags, S.sitPag === pags)}</div>
+    </div>`;
+}
+
+function exportarSituacao(){
+  const linhas = [['CNPJ/CPF','Empresa','Situação','Pendências','Categorias','Mudança','Erro','Data da consulta','PDF']];
+  for (const x of S.sitfis) linhas.push([fmtDoc(x.documento), nomeSit(x), x.situacao,
+    Object.entries(x.pendencias||{}).map(([t,q]) => t + (Number(q) > 1 ? ' (x' + q + ')' : '')).join('; '),
+    (x.categorias||[]).join('; '), x.mudanca || '', x.erro || '', x.consultado_em ? new Date(x.consultado_em).toLocaleString('pt-BR') : '', x.pdf || '']);
+  const csv = '\ufeff' + linhas.map(l => l.map(v => '"' + String(v).replace(/"/g, '""') + '"').join(';')).join('\r\n');
+  const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([csv], { type:'text/csv;charset=utf-8' }));
+  a.download = `Situacao_Fiscal_${hoje()}.csv`; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 2000);
 }
 
 async function abrirSituacao(doc){
@@ -1779,9 +1861,12 @@ document.addEventListener('click', async e => {
       case 'abrir-empresa': abrirEmpresa(numId); break;
       case 'emp-aba': if (temRascunho() && !(await confirmar('Você tem alterações não salvas. Deseja descartar?', 'Descartar'))) break; abrirEmpresa(numId, el.dataset.aba); break;
       case 'nova-para-empresa': abrirFormulario(null, { empresa_id:numId }); break;
-      case 'sit-filtro': S.sitFiltro = S.sitFiltro === id ? '' : id; renderTudo(); break;
-      case 'sit-cat': S.sitCat = S.sitCat === id ? '' : id; renderTudo(); break;
-      case 'sit-limpar': S.sitFiltro = ''; S.sitCat = ''; S.busca = ''; renderTudo(); break;
+      case 'sit-filtro': S.sitFiltro = S.sitFiltro === id ? '' : id; S.sitPag = 1; renderTudo(); break;
+      case 'sit-cat': S.sitCat = S.sitCat === id ? '' : id; S.sitPag = 1; renderTudo(); break;
+      case 'sit-limpar': S.sitFiltro = ''; S.sitCat = ''; S.busca = ''; S.sitPag = 1; renderTudo(); break;
+      case 'sit-pag': S.sitPag = Number(id); renderTudo(); break;
+      case 'sit-ord': { const o = S.sitOrd || { c:'status', d:1 }; S.sitOrd = o.c === id ? { c:id, d:-o.d } : { c:id, d: id === 'data' ? -1 : 1 }; renderTudo(); break; }
+      case 'sit-exportar': exportarSituacao(); break;
       case 'sit-abrir': await abrirSituacao(id); break;
       case 'copiar-pdf': { const x = S.sitfis.find(y => y.documento === id); try { await navigator.clipboard.writeText(x.pdf); toast('Caminho copiado. Cole no Explorador de Arquivos (Ctrl+V) para abrir o PDF.', { tipo:'sucesso', icone:'ok', tempo:5000 }); } catch(e){ toast('Não consegui copiar. Selecione o caminho e use Ctrl+C.', { tipo:'erro', icone:'alerta' }); } break; }
       case 'sit-tarefa': { const x = S.sitfis.find(y => y.documento === id); if (!x) break;
