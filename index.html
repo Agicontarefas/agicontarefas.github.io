@@ -569,6 +569,9 @@ function apiSupabase(){
     async empresas(){ return ok(await sb.from('empresas').select('*').order('nome').limit(5000)); },
     async sitfis(){ return ok(await sb.from('situacao_fiscal').select('*').order('nome').limit(5000)); },
     async sitfisHistorico(doc){ return ok(await sb.from('situacao_fiscal_historico').select('*').eq('documento', doc).order('consultado_em', { ascending:false }).limit(24)); },
+    async sitfisPdfs(){ return ok(await sb.from('situacao_fiscal_pdf').select('documento, consultado_em').order('consultado_em', { ascending:false }).limit(5000)); },
+    async sitfisPdf(doc, quando){ let q = sb.from('situacao_fiscal_pdf').select('pdf_b64').eq('documento', doc); q = quando ? q.eq('consultado_em', quando) : q.order('consultado_em', { ascending:false });
+      const r = ok(await q.limit(1)); return r[0]?.pdf_b64 || null; },
     async salvarEmpresa(e){ const { id, ...d } = e; if (id) ok(await sb.from('empresas').update(d).eq('id', id)); else ok(await sb.from('empresas').insert(d)); },
     async atualizarTarefa(id, patch){ ok(await sb.from('tarefas').update(patch).eq('id', id)); },
     async comentarios(tid){ return ok(await sb.from('comentarios').select('*').eq('tarefa_id', tid).order('criado_em')); },
@@ -707,6 +710,8 @@ function apiDemo(){
     async empresas(){ return clone(db.empresas || []).sort((a,b)=>a.nome.localeCompare(b.nome)); },
     async sitfis(){ return clone(db.sitfis || []); },
     async sitfisHistorico(doc){ return clone((db.sitfisHist || []).filter(h => h.documento === doc).sort((a,b) => b.consultado_em.localeCompare(a.consultado_em))); },
+    async sitfisPdfs(){ return []; },
+    async sitfisPdf(){ return null; },
     async salvarEmpresa(e){ db.empresas ||= []; if (e.id) Object.assign(db.empresas.find(x=>x.id===e.id), e); else db.empresas.push({ ...e, id:++db.seq, criado_em:agora() }); gravar(); },
     async criarTarefa(t){
       const n = { id:++db.seq, titulo:t.titulo, descricao:t.descricao||null, cliente:t.cliente||null, empresa_id:t.empresa_id||null, criado_por:uid,
@@ -1674,7 +1679,7 @@ function conteudoSituacao(){
       <td><span class="gob-st ${SIT_CLASSE(x.situacao)}">${ic(stIcone(x.situacao))}${esc(x.situacao)}</span></td>
       <td class="acoes">
         <button class="ib" data-acao="sit-abrir" data-id="${esc(x.documento)}" title="Ver detalhes">${ic('seta')}</button>
-        <button class="ib" data-acao="copiar-pdf" data-id="${esc(x.documento)}" title="Copiar caminho do PDF" ${x.pdf ? '' : 'disabled'}>${ic('baixar')}</button>
+        <button class="ib" data-acao="abrir-pdf" data-id="${esc(x.documento)}" title="${temPdf(x.documento) ? 'Abrir PDF' : 'PDF ainda não enviado pelo robô'}" ${temPdf(x.documento) ? '' : 'disabled'}>${ic('baixar')}</button>
         <button class="ib" data-acao="sit-msg" data-id="${esc(x.documento)}" title="Mensagem para o cliente" ${temPendencia(x) ? '' : 'disabled'}>${ic('msg')}</button>
         <button class="ib" data-acao="sit-tarefa" data-id="${esc(x.documento)}" title="Criar tarefa">${ic('plus')}</button>
       </td></tr>`; }).join('');
@@ -1778,6 +1783,22 @@ function blocoMensagem(x){
   </div>`;
 }
 
+const temPdf = doc => (S.sitPdfs || []).some(p => p.documento === doc);
+const pdfDe = (doc, quando) => (S.sitPdfs || []).find(p => p.documento === doc && (!quando || new Date(p.consultado_em).getTime() === new Date(quando).getTime()));
+async function abrirPdfSitfis(doc, quando){
+  const janela = window.open('', '_blank');
+  if (janela) janela.document.write('<p style="font-family:sans-serif;padding:20px">Abrindo o relatório da Situação Fiscal…</p>');
+  try {
+    const b64 = await S.api.sitfisPdf(doc, quando || null);
+    if (!b64) throw new Error('O PDF desta consulta ainda não foi enviado pelo robô.');
+    const bin = atob(b64), bytes = new Uint8Array(bin.length);
+    for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+    const url = URL.createObjectURL(new Blob([bytes], { type:'application/pdf' }));
+    if (janela) janela.location.href = url; else window.open(url, '_blank');
+    setTimeout(() => URL.revokeObjectURL(url), 120000);
+  } catch(err){ if (janela) janela.close(); toast(err.message, { tipo:'erro', icone:'alerta', tempo:6000 }); }
+}
+
 function exportarSituacao(){
   const linhas = [['CNPJ/CPF','Empresa','Situação','Total em aberto (R$)','Inscrições Dívida Ativa','Pendências','Categorias','Mudança','Erro','Data da consulta','PDF']];
   for (const x of S.sitfis) linhas.push([fmtDoc(x.documento), nomeSit(x), x.situacao, Number(x.valor_total || 0).toLocaleString('pt-BR', { minimumFractionDigits:2 }), inscricoesAbertas(x).length,
@@ -1811,7 +1832,9 @@ async function abrirSituacao(doc){
         : `<p class="nota">${x.situacao === 'Regular' ? 'Nenhuma pendência encontrada no relatório.' : x.situacao === 'Regularizado' ? 'Sem pendências em aberto; há débitos com exigibilidade suspensa (ex.: parcelamento em dia).' : 'Sem pendências listadas.'}</p>`}
       ${tabelaDebitos(x)}
       ${blocoMensagem(x)}
-      ${x.pdf ? `<div class="pdf-linha">${ic('clipe')}<span>Relatório completo (PDF) na pasta do cliente:<br><code>${esc(x.pdf)}</code></span><button class="btn peq" data-acao="copiar-pdf" data-id="${esc(x.documento)}">Copiar caminho</button></div>` : ''}
+      ${x.pdf || temPdf(x.documento) ? `<div class="pdf-linha">${ic('clipe')}<span>Relatório completo (PDF)${x.pdf ? `<br><code>${esc(x.pdf)}</code>` : ''}</span>
+        ${temPdf(x.documento) ? `<button class="btn primario peq" data-acao="abrir-pdf" data-id="${esc(x.documento)}">${ic('baixar')}Abrir PDF</button>` : ''}
+        ${x.pdf ? `<button class="btn peq" data-acao="copiar-pdf" data-id="${esc(x.documento)}">Copiar caminho</button>` : ''}</div>` : ''}
       <h4 class="hist-t">Histórico de consultas</h4>
       <div id="sit-hist"><p class="nota">Carregando…</p></div>
     </div>
@@ -1821,7 +1844,7 @@ async function abrirSituacao(doc){
   try {
     const h = await S.api.sitfisHistorico(doc);
     const el = document.getElementById('sit-hist'); if (!el) return;
-    el.innerHTML = h.length ? `<div class="scroll"><table class="usu"><thead><tr><th>Data</th><th>Situação</th><th>Pendências</th><th>Mudança</th></tr></thead><tbody>${h.map(r => `<tr><td>${dataBR(r.consultado_em)}</td><td><span class="chip ${SIT_CLASSE(r.situacao)}">${esc(r.situacao)}</span></td><td>${qtdPend(r)}</td><td>${esc(r.mudanca || '')}</td></tr>`).join('')}</tbody></table></div>` : '<p class="nota">Sem consultas anteriores.</p>';
+    el.innerHTML = h.length ? `<div class="scroll"><table class="usu"><thead><tr><th>Data</th><th>Situação</th><th>Pendências</th><th>Em aberto</th><th>Mudança</th><th>PDF</th></tr></thead><tbody>${h.map(r => `<tr><td>${dataBR(r.consultado_em)}</td><td><span class="chip ${SIT_CLASSE(r.situacao)}">${esc(r.situacao)}</span></td><td>${Number(r.valor_total) ? BRL(r.valor_total) : '—'}</td><td>${esc(r.mudanca || '')}</td><td>${pdfDe(doc, r.consultado_em) ? `<button class="link" data-acao="abrir-pdf-data" data-id="${esc(doc)}|${esc(r.consultado_em)}">Abrir</button>` : '—'}</td></tr>`).join('')}</tbody></table></div>` : '<p class="nota">Sem consultas anteriores.</p>';
   } catch(err){ const el = document.getElementById('sit-hist'); if (el) el.innerHTML = `<p class="nota">${esc(err.message)}</p>`; }
 }
 
@@ -1943,7 +1966,7 @@ document.addEventListener('click', async e => {
       case 'demo-resetar': if (await confirmar('Apagar os testes e voltar ao exemplo inicial?', 'Recomeçar')){ S.api.resetar(); location.reload(); } break;
       case 'recarregar-pagina': location.reload(); break;
       case 'sair': clearInterval(tPolling); clearInterval(tVisto); await S.api.sair(); S.perfil = null; S.user = null; S.notifs = []; S.alertados.clear(); document.title='Tarefas · Agicon'; telaLogin(); break;
-      case 'aba': S.aba = el.dataset.aba; S.busca = ''; if (S.aba === 'situacao') S.sitfis = await S.api.sitfis().catch(() => S.sitfis); renderTudo(); break;
+      case 'aba': S.aba = el.dataset.aba; S.busca = ''; if (S.aba === 'situacao'){ S.sitfis = await S.api.sitfis().catch(() => S.sitfis); S.sitPdfs = await S.api.sitfisPdfs().catch(() => S.sitPdfs || []); } renderTudo(); break;
       case 'home': if (modal.innerHTML) await fecharModal(); if (modal.innerHTML) break; S.aba = 'minhas'; S.busca = ''; S.pessoa = ''; S.sinoAberto = false; renderTudo(); window.scrollTo({ top:0, behavior:'smooth' }); break;
       case 'nova': abrirFormulario(); break;
       case 'editar': abrirFormulario(S.tarefas.find(x=>x.id===numId)); break;
@@ -1975,6 +1998,8 @@ document.addEventListener('click', async e => {
       case 'sit-tom': { S.sitTom = id; const doc = S.sitAberta; const x = S.sitfis.find(y => y.documento === doc); const box = document.getElementById('msg-cliente');
         if (x && box) box.outerHTML = blocoMensagem(x); break; }
       case 'copiar-msg': { const t = document.getElementById('msg-texto')?.value || ''; try { await navigator.clipboard.writeText(t); toast('Mensagem copiada. É só colar no WhatsApp ou no e-mail do cliente (Ctrl+V).', { tipo:'sucesso', icone:'ok', tempo:5000 }); } catch(e){ document.getElementById('msg-texto')?.select(); toast('Selecionei o texto: use Ctrl+C para copiar.', { tipo:'info', icone:'msg' }); } break; }
+      case 'abrir-pdf': abrirPdfSitfis(id); break;
+      case 'abrir-pdf-data': { const [d, q] = id.split('|'); abrirPdfSitfis(d, q); break; }
       case 'copiar-pdf': { const x = S.sitfis.find(y => y.documento === id); try { await navigator.clipboard.writeText(x.pdf); toast('Caminho copiado. Cole no Explorador de Arquivos (Ctrl+V) para abrir o PDF.', { tipo:'sucesso', icone:'ok', tempo:5000 }); } catch(e){ toast('Não consegui copiar. Selecione o caminho e use Ctrl+C.', { tipo:'erro', icone:'alerta' }); } break; }
       case 'sit-tarefa': { const x = S.sitfis.find(y => y.documento === id); if (!x) break;
         const pend = Object.entries(x.pendencias || {}).map(([t,q]) => `• ${limpaTit(t)}${Number(q) > 1 ? ' (×' + q + ')' : ''}`).join('\n');
@@ -2035,6 +2060,7 @@ async function entrouComo(user){
   const [usuarios, tarefas, notifs, empresas] = await Promise.all([S.api.usuarios(), S.api.tarefas(), S.api.notificacoes(), S.api.empresas()]);
   S.usuarios = usuarios; S.tarefas = tarefas; S.notifs = notifs; S.empresas = empresas;
   S.sitfis = await S.api.sitfis().catch(() => []);
+  S.sitPdfs = await S.api.sitfisPdfs().catch(() => []);
   S.alertados = new Set(notifs.map(n=>n.id));
   S.aba = 'minhas'; S.busca = ''; S.pessoa = ''; modal.innerHTML = '';
   const [mensagens, leituras] = await Promise.all([S.api.mensagens().catch(() => []), S.api.leituras().catch(() => [])]);
