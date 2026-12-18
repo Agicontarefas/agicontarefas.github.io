@@ -294,6 +294,14 @@
   .gob-pags{display:flex;justify-content:center;align-items:center;gap:6px;margin-top:14px;color:var(--suave);font-size:14px}
   .gob-pags>span:first-child{margin-right:10px}
   .gob-pags .pg{border:0;background:none;min-width:36px;height:36px;border-radius:50%;font:inherit;color:var(--suave);cursor:pointer}
+  .msg-cli{border:1px solid var(--linha);border-radius:14px;padding:14px;margin-top:14px;background:#f6fbf7}
+  .msg-cli .mc-top{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;margin-bottom:10px}
+  .msg-cli h4{display:flex;align-items:center;gap:6px}
+  .msg-cli .tons{display:flex;gap:4px;background:#fff;border:1px solid var(--linha);border-radius:10px;padding:3px}
+  .msg-cli .tom{border:0;background:none;border-radius:8px;padding:5px 12px;font:inherit;font-size:13px;font-weight:600;color:var(--suave);cursor:pointer}
+  .msg-cli .tom.sel{background:var(--marinho);color:#fff}
+  .msg-cli textarea{width:100%;border:1px solid var(--linha);border-radius:10px;padding:10px 12px;font:inherit;font-size:14px;line-height:1.45;resize:vertical;background:#fff}
+  .msg-cli .mc-acoes{display:flex;justify-content:space-between;align-items:center;gap:10px;margin-top:10px}
   .gob-pags .pg.sel{background:var(--marinho-cl);color:var(--marinho);font-weight:700}.gob-pags .pg:disabled{opacity:.35;cursor:default}
   @media (max-width:900px){.gob-cards{grid-template-columns:1fr}}
   .b-sitfis{background:var(--marinho-cl);color:var(--marinho)}
@@ -1649,6 +1657,7 @@ function conteudoSituacao(){
       <td class="acoes">
         <button class="ib" data-acao="sit-abrir" data-id="${esc(x.documento)}" title="Ver detalhes">${ic('seta')}</button>
         <button class="ib" data-acao="copiar-pdf" data-id="${esc(x.documento)}" title="Copiar caminho do PDF" ${x.pdf ? '' : 'disabled'}>${ic('baixar')}</button>
+        <button class="ib" data-acao="sit-msg" data-id="${esc(x.documento)}" title="Mensagem para o cliente" ${temPendencia(x) ? '' : 'disabled'}>${ic('msg')}</button>
         <button class="ib" data-acao="sit-tarefa" data-id="${esc(x.documento)}" title="Criar tarefa">${ic('plus')}</button>
       </td></tr>`; }).join('');
   const pg = (rot, n, dis, sel=false) => `<button class="pg ${sel?'sel':''}" data-acao="sit-pag" data-id="${n}" ${dis?'disabled':''}>${rot}</button>`;
@@ -1678,6 +1687,38 @@ function conteudoSituacao(){
     </div>`;
 }
 
+const EXPLICA_CAT = {
+  'Débito/Pendência': 'débitos em aberto na Receita Federal',
+  'Dívida Ativa': 'débitos inscritos em Dívida Ativa da União (PGFN)',
+  'Omissão de Declaração': 'declarações que constam como não entregues',
+  'Parcelamento': 'parcelamento com parcelas em atraso ou pendência',
+  'Processo Fiscal': 'processo fiscal em andamento',
+  'Arrolamento de Bens': 'bens arrolados pela Receita Federal'
+};
+const temPendencia = x => x && (x.situacao === 'Irregular' || qtdPend(x) > 0);
+function nomeCliente(x){ const e = x.empresa_id && empresa(x.empresa_id); return (e && e.nome) || x.nome || fmtDoc(x.documento); }
+function mensagemCliente(x, tom='whats'){
+  const nome = nomeCliente(x), doc = fmtDoc(x.documento), data = dataBR(x.consultado_em);
+  const pend = Object.entries(x.pendencias || {});
+  const itens = pend.length ? pend.map(([t, q]) => `${t}${Number(q) > 1 ? ' (' + q + ')' : ''}`) : (x.categorias || []).map(c => EXPLICA_CAT[c] || c);
+  const cats = (x.categorias || []).map(c => EXPLICA_CAT[c]).filter(Boolean);
+  if (tom === 'curta') return `Olá! Na consulta de ${data}, a ${nome} (CNPJ ${doc}) apresentou pendências na Receita Federal: ${itens.join('; ')}. Precisamos regularizar para evitar juros, multas e bloqueio da certidão negativa. Podemos conversar?\n\nAgicon Assessoria Contábil`;
+  if (tom === 'formal') return `Prezado(a) cliente,\n\nInformamos que, em consulta à Situação Fiscal junto à Receita Federal realizada em ${data}, foram identificadas pendências em nome da empresa ${nome}, inscrita no CNPJ ${doc}:\n\n${itens.map(i => '• ' + i).join('\n')}\n${cats.length ? '\nTrata-se de ' + cats.join('; ') + '.\n' : ''}\nA manutenção dessas pendências pode acarretar a incidência de juros e multas, o impedimento de emissão da Certidão Negativa de Débitos (CND) e, para optantes do Simples Nacional, o risco de exclusão do regime.\n\nColocamo-nos à disposição para orientar sobre a regularização (pagamento, parcelamento ou envio das declarações pendentes).\n\nAtenciosamente,\nAgicon Assessoria Contábil`;
+  return `Olá! Tudo bem? 😊\n\nFizemos a consulta da *Situação Fiscal* da *${nome}* (CNPJ ${doc}) na Receita Federal em ${data} e encontramos as seguintes pendências:\n\n${itens.map(i => '⚠️ ' + i).join('\n')}\n\nÉ importante regularizar o quanto antes para evitar juros e multas, e para não ter problema com a certidão negativa (CND)${cats.includes(EXPLICA_CAT['Omissão de Declaração']) ? ' e com o Simples Nacional' : ''}.\n\nPodemos conversar sobre a melhor forma de resolver (pagamento, parcelamento ou entrega das declarações)? Estamos à disposição! 🤝\n\n*Agicon Assessoria Contábil*`;
+}
+function blocoMensagem(x){
+  if (!temPendencia(x)) return '';
+  const tom = S.sitTom || 'whats';
+  const aba = (k, t) => `<button class="tom ${tom===k?'sel':''}" data-acao="sit-tom" data-id="${k}">${t}</button>`;
+  return `<div class="msg-cli" id="msg-cliente">
+    <div class="mc-top"><h4 class="hist-t" style="margin:0">${ic('msg')}Mensagem para o cliente</h4>
+      <div class="tons">${aba('whats','WhatsApp')}${aba('formal','Formal')}${aba('curta','Curta')}</div></div>
+    <textarea id="msg-texto" rows="11">${esc(mensagemCliente(x, tom))}</textarea>
+    <div class="mc-acoes"><span class="nota" style="margin:0">Pode editar antes de copiar.</span>
+      <button class="btn primario" data-acao="copiar-msg">${ic('ok')}Copiar mensagem</button></div>
+  </div>`;
+}
+
 function exportarSituacao(){
   const linhas = [['CNPJ/CPF','Empresa','Situação','Pendências','Categorias','Mudança','Erro','Data da consulta','PDF']];
   for (const x of S.sitfis) linhas.push([fmtDoc(x.documento), nomeSit(x), x.situacao,
@@ -1690,6 +1731,7 @@ function exportarSituacao(){
 
 async function abrirSituacao(doc){
   const x = S.sitfis.find(y => y.documento === doc); if (!x) return;
+  S.sitAberta = doc;
   const e = x.empresa_id && empresa(x.empresa_id);
   const pend = Object.entries(x.pendencias || {});
   modal.innerHTML = `<div class="fundo-modal" data-acao="fundo-modal"><div class="modal largo">
@@ -1708,6 +1750,7 @@ async function abrirSituacao(doc){
       <h4 class="hist-t" style="margin-top:4px">Pendências</h4>
       ${pend.length ? `<div class="pend-lista">${pend.map(([t, q]) => `<div class="pend"><span class="cat-tag">${esc(CATS_SIT.find(c => semAcento(t).includes(semAcento(c.split(' ')[0]))) || 'Pendência')}</span><b>${esc(t)}</b>${Number(q) > 1 ? `<span class="q">× ${q}</span>` : ''}</div>`).join('')}</div>`
         : `<p class="nota">${x.situacao === 'Regular' ? 'Nenhuma pendência encontrada no relatório.' : x.situacao === 'Regularizado' ? 'Sem pendências em aberto; há débitos com exigibilidade suspensa (ex.: parcelamento em dia).' : 'Sem pendências listadas.'}</p>`}
+      ${blocoMensagem(x)}
       ${x.pdf ? `<div class="pdf-linha">${ic('clipe')}<span>Relatório completo (PDF) na pasta do cliente:<br><code>${esc(x.pdf)}</code></span><button class="btn peq" data-acao="copiar-pdf" data-id="${esc(x.documento)}">Copiar caminho</button></div>` : ''}
       <h4 class="hist-t">Histórico de consultas</h4>
       <div id="sit-hist"><p class="nota">Carregando…</p></div>
@@ -1868,6 +1911,10 @@ document.addEventListener('click', async e => {
       case 'sit-ord': { const o = S.sitOrd || { c:'status', d:1 }; S.sitOrd = o.c === id ? { c:id, d:-o.d } : { c:id, d: id === 'data' ? -1 : 1 }; renderTudo(); break; }
       case 'sit-exportar': exportarSituacao(); break;
       case 'sit-abrir': await abrirSituacao(id); break;
+      case 'sit-msg': await abrirSituacao(id); document.getElementById('msg-cliente')?.scrollIntoView({ behavior:'smooth', block:'center' }); break;
+      case 'sit-tom': { S.sitTom = id; const doc = S.sitAberta; const x = S.sitfis.find(y => y.documento === doc); const box = document.getElementById('msg-cliente');
+        if (x && box) box.outerHTML = blocoMensagem(x); break; }
+      case 'copiar-msg': { const t = document.getElementById('msg-texto')?.value || ''; try { await navigator.clipboard.writeText(t); toast('Mensagem copiada. É só colar no WhatsApp ou no e-mail do cliente (Ctrl+V).', { tipo:'sucesso', icone:'ok', tempo:5000 }); } catch(e){ document.getElementById('msg-texto')?.select(); toast('Selecionei o texto: use Ctrl+C para copiar.', { tipo:'info', icone:'msg' }); } break; }
       case 'copiar-pdf': { const x = S.sitfis.find(y => y.documento === id); try { await navigator.clipboard.writeText(x.pdf); toast('Caminho copiado. Cole no Explorador de Arquivos (Ctrl+V) para abrir o PDF.', { tipo:'sucesso', icone:'ok', tempo:5000 }); } catch(e){ toast('Não consegui copiar. Selecione o caminho e use Ctrl+C.', { tipo:'erro', icone:'alerta' }); } break; }
       case 'sit-tarefa': { const x = S.sitfis.find(y => y.documento === id); if (!x) break;
         const pend = Object.entries(x.pendencias || {}).map(([t,q]) => `• ${t}${Number(q) > 1 ? ' (×' + q + ')' : ''}`).join('\n');
