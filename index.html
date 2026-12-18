@@ -252,6 +252,20 @@
   .pdf-linha span{flex:1;overflow-wrap:anywhere}
   .pdf-linha code{font-size:12px;color:var(--suave)}
   .chip-bt{border:0;cursor:pointer;font-family:inherit}
+  .env-cards{display:grid;grid-template-columns:repeat(5,1fr);gap:12px;margin-bottom:14px}
+  .env-card{position:relative;display:flex;align-items:center;gap:12px;border:2px solid transparent;background:#fff;border-radius:14px;padding:14px;box-shadow:var(--sombra);cursor:pointer;font:inherit;text-align:left;opacity:.55;transition:opacity .12s,border-color .12s,transform .12s}
+  .env-card:hover{opacity:.85;transform:translateY(-1px)}
+  .env-card.on{opacity:1;border-color:var(--cor)}
+  .env-card .ic{width:38px;height:38px;border-radius:10px;display:grid;place-items:center;background:var(--fundo);color:var(--cor);flex:none}
+  .env-card b{display:block;font-size:24px;line-height:1;color:var(--cor)}
+  .env-card small{display:block;font-size:12.5px;font-weight:600;color:var(--suave);margin-top:3px}
+  .env-card .chk{position:absolute;top:8px;right:8px;width:18px;height:18px;border-radius:50%;background:var(--cor);color:#fff;display:none;place-items:center}
+  .env-card .chk .i{width:12px;height:12px}.env-card.on .chk{display:grid}
+  .env-pessoas{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-bottom:12px}
+  .env-pessoas .lab{font-weight:700;color:var(--marinho);font-size:13.5px}
+  .env-p{display:inline-flex;align-items:center;gap:6px;border:1px solid var(--linha);background:#fff;border-radius:20px;padding:4px 12px 4px 5px;font:inherit;font-size:13.5px;cursor:pointer}
+  .env-p:first-of-type{padding-left:12px}.env-p.on{background:var(--marinho);color:#fff;border-color:var(--marinho)}
+  @media (max-width:900px){.env-cards{grid-template-columns:repeat(2,1fr)}}
   .gob-topo{display:flex;align-items:center;gap:12px;margin:-4px 0 14px}.gob-topo .nota{flex:1;margin:0}
   .gob-cards{display:grid;grid-template-columns:repeat(3,1fr);gap:16px;margin-bottom:18px}
   .gob-card{display:flex;align-items:center;gap:14px;border:0;border-radius:16px;padding:20px 22px;color:#fff;cursor:pointer;font:inherit;text-align:right;box-shadow:var(--sombra);transition:transform .12s, box-shadow .12s;outline:3px solid transparent;outline-offset:2px}
@@ -1174,12 +1188,35 @@ function conteudoAba(){
       (f.length ? grupos(f, { mostrarDe:true }) : vazio(`Nenhuma tarefa pendente${S.busca?' com essa busca':''}. Tudo em dia!`));
   }
   if (S.aba === 'enviadas'){
-    const lista = enviadasAbertas();
-    const f = filtrar(lista);
-    const recentes = S.tarefas.filter(t => t.criado_por===me && t.responsavel!==me && t.status==='concluida' && t.concluido_em >= new Date(Date.now()-3*864e5).toISOString());
-    return barraFiltros() +
-      (recentes.length ? `<div class="grupo"><h3><span class="dot" style="background:var(--verde)"></span>Concluídas recentemente <span class="q">${recentes.length}</span></h3>${recentes.sort((a,b)=>b.concluido_em.localeCompare(a.concluido_em)).map(t=>itemTarefa(t,{mostrarResp:true})).join('')}</div>` : '') +
-      (f.length ? grupos(f, { mostrarResp:true }) : vazio('Nenhuma tarefa enviada pendente.'));
+    const h = hoje();
+    if (!S.envFiltro) S.envFiltro = new Set(['atrasadas','hoje','avencer']);
+    let base = S.tarefas.filter(t => t.criado_por===me && t.responsavel!==me);
+    const pessoasEnv = [...new Set(base.filter(t => ABERTOS.includes(t.status)).map(t => t.responsavel))].map(pessoa).filter(Boolean);
+    if (S.envPessoa) base = base.filter(t => t.responsavel === S.envPessoa);
+    const desde7 = new Date(Date.now()-7*864e5).toISOString();
+    const abertas = base.filter(t => ABERTOS.includes(t.status));
+    const CAT = {
+      atrasadas: ['Atrasadas','alerta','var(--vermelho)','var(--vermelho-cl)', abertas.filter(t => t.prazo && t.prazo < h)],
+      hoje:      ['Vencem hoje','relogio','var(--laranja)','var(--laranja-cl)', abertas.filter(t => t.prazo === h)],
+      avencer:   ['A vencer','cal','var(--marinho)','var(--marinho-cl)', abertas.filter(t => t.prazo && t.prazo > h)],
+      semprazo:  ['Sem prazo','inbox','var(--suave)','var(--prata-cl)', abertas.filter(t => !t.prazo)],
+      concluidas:['Concluídas (7 dias)','ok','var(--verde)','var(--verde-cl)', base.filter(t => t.status==='concluida' && (t.concluido_em||'') >= desde7)]
+    };
+    const cards = Object.entries(CAT).map(([k,[rot,icone,cor,fundo,l]]) => `<button class="env-card ${S.envFiltro.has(k)?'on':''}" data-acao="env-filtro" data-id="${k}" style="--cor:${cor};--fundo:${fundo}">
+        <span class="ic">${ic(icone)}</span><span><b>${l.length}</b><small>${rot}</small></span><i class="chk">${ic('ok')}</i></button>`).join('');
+    const pessoasHtml = pessoasEnv.length > 1 ? `<div class="env-pessoas"><span class="lab">Para:</span>
+        <button class="env-p ${!S.envPessoa?'on':''}" data-acao="env-pessoa" data-id="">Todos</button>
+        ${pessoasEnv.map(u => `<button class="env-p ${S.envPessoa===u.id?'on':''}" data-acao="env-pessoa" data-id="${u.id}">${avatar(u,22)}${esc(u.nome.split(' ')[0])}</button>`).join('')}</div>` : '';
+    let blocos = '';
+    for (const [k,[rot,,cor,,l]] of Object.entries(CAT)){
+      if (!S.envFiltro.has(k)) continue;
+      const f = filtrar(l); if (!f.length) continue;
+      const ord = k === 'concluidas' ? f.sort((a,b) => (b.concluido_em||'').localeCompare(a.concluido_em||'')) : f.sort(ordenarPrazo);
+      blocos += `<div class="grupo"><h3><span class="dot" style="background:${cor}"></span>${rot} <span class="q">${f.length}</span></h3>${ord.map(t => itemTarefa(t,{mostrarResp:true})).join('')}</div>`;
+    }
+    const nenhumFiltro = !S.envFiltro.size;
+    return `<div class="env-cards">${cards}</div>${pessoasHtml}` + barraFiltros() +
+      (blocos || vazio(nenhumFiltro ? 'Clique nos cartões acima para escolher o que mostrar.' : `Nada por aqui${S.busca?' com essa busca':''}. 🎉<br><small>Clique em outro cartão acima para ver mais.</small>`));
   }
   if (S.aba === 'painel'){
     const abertas = S.tarefas.filter(t=>ABERTOS.includes(t.status));
@@ -1986,6 +2023,8 @@ document.addEventListener('click', async e => {
         renderTudo(true); break; }
       case 'abrir-empresa': abrirEmpresa(numId); break;
       case 'emp-aba': if (temRascunho() && !(await confirmar('Você tem alterações não salvas. Deseja descartar?', 'Descartar'))) break; abrirEmpresa(numId, el.dataset.aba); break;
+      case 'env-filtro': { if (!S.envFiltro) S.envFiltro = new Set(['atrasadas','hoje','avencer']); S.envFiltro.has(id) ? S.envFiltro.delete(id) : S.envFiltro.add(id); renderTudo(); break; }
+      case 'env-pessoa': S.envPessoa = id || ''; renderTudo(); break;
       case 'nova-para-empresa': abrirFormulario(null, { empresa_id:numId }); break;
       case 'sit-filtro': S.sitFiltro = S.sitFiltro === id ? '' : id; S.sitPag = 1; renderTudo(); break;
       case 'sit-cat': S.sitCat = S.sitCat === id ? '' : id; S.sitPag = 1; renderTudo(); break;
