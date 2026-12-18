@@ -253,6 +253,22 @@
   .pdf-linha code{font-size:12px;color:var(--suave)}
   .chip-bt{border:0;cursor:pointer;font-family:inherit}
   .chip.ag{background:var(--marinho-cl);color:var(--marinho);display:inline-flex;align-items:center;gap:4px}.chip.ag .i{width:12px;height:12px}
+  .chip.cron{background:#e3f6ec;color:#11804a;display:inline-flex;align-items:center;gap:4px}.chip.cron .i{width:12px;height:12px}
+  .cron-box{display:flex;align-items:center;gap:12px;background:var(--marinho-cl2);border:1px solid var(--linha);border-radius:12px;padding:10px 14px;margin-bottom:12px;color:var(--marinho);font-size:14px;flex-wrap:wrap}
+  .cron-box .tv{font-size:20px;font-weight:800;font-variant-numeric:tabular-nums;letter-spacing:.01em}
+  .cron-box.on{background:#e9f8f0;border-color:#b7e4cb;color:#11804a}
+  .cron-box .st{font-size:12.5px;font-weight:700;padding:3px 9px;border-radius:20px;background:#fff}
+  .cron-box.on .st::before{content:"";display:inline-block;width:8px;height:8px;border-radius:50%;background:#1aa35e;margin-right:6px;animation:pisca 1.2s infinite}
+  @keyframes pisca{50%{opacity:.25}}
+  .tempo-topo{display:flex;gap:10px;align-items:flex-end;flex-wrap:wrap;margin-bottom:16px}
+  .tempo-topo .campo{margin:0}.tempo-topo input,.tempo-topo select{min-width:150px}
+  .tempo-tab .emp{cursor:pointer}.tempo-tab .emp td:first-child b{color:var(--marinho)}
+  .tempo-tab .det td{background:var(--marinho-cl2);font-size:13.5px;padding:8px 12px}
+  .tempo-tab .det-lnk{cursor:pointer}.tempo-tab .det-lnk:hover td{background:var(--marinho-cl)}
+  .tempo-tab td:last-child{white-space:nowrap}
+  .tempo-tab .num{text-align:right;white-space:nowrap;font-variant-numeric:tabular-nums}
+  .tempo-tab .pct{display:inline-block;width:70px;height:6px;border-radius:6px;background:var(--prata-cl);vertical-align:middle;margin-left:8px;overflow:hidden}
+  .tempo-tab .pct i{display:block;height:100%;background:var(--marinho)}
   .ag-aviso{display:flex;gap:10px;align-items:center;background:var(--marinho-cl2);border:1px solid var(--linha);border-radius:12px;padding:10px 14px;margin-bottom:12px;color:var(--marinho);font-size:14px}
   .env-cards{display:grid;grid-template-columns:repeat(5,1fr);gap:12px;margin-bottom:14px}
   .env-card{position:relative;display:flex;align-items:center;gap:12px;border:2px solid transparent;background:#fff;border-radius:14px;padding:14px;box-shadow:var(--sombra);cursor:pointer;font:inherit;text-align:left;opacity:.55;transition:opacity .12s,border-color .12s,transform .12s}
@@ -577,10 +593,18 @@ function apiSupabase(){
     async atualizarUsuario(id, patch){ ok(await sb.from('perfis').update(patch).eq('id', id)); },
     async tarefas(){
       const corte = new Date(Date.now() - 90*864e5).toISOString();
-      return ok(await sb.from('tarefas').select('*')
+      const lista = ok(await sb.from('tarefas').select('*')
         .or(`status.in.(nova,andamento,aguardando),atualizado_em.gte.${corte}`)
         .order('prazo', { ascending:true, nullsFirst:false }).limit(3000));
+      try { S.tempoAbertos = new Map(ok(await sb.from('tempo_tarefa').select('tarefa_id,inicio').is('fim', null)).map(x => [x.tarefa_id, x.inicio])); } catch(e){}
+      return lista;
     },
+    async temposTarefa(tid){ return ok(await sb.from('tempo_tarefa').select('*').eq('tarefa_id', tid).order('inicio')); },
+    async temposPeriodo(ini, fim){ return ok(await sb.from('tempo_tarefa').select('id,tarefa_id,usuario,inicio,fim,automatico,tarefas(titulo,empresa_id,cliente,status)')
+      .gte('inicio', ini).lt('inicio', fim).order('inicio').limit(20000)); },
+    async pausarTempo(id){ ok(await sb.rpc('pausar_tempo', { p_tarefa:id })); },
+    async retomarTempo(id){ ok(await sb.rpc('retomar_tempo', { p_tarefa:id })); },
+    async fecharEsquecidos(){ const { data, error } = await sb.rpc('fechar_tempos_esquecidos'); if (error) throw error; return data || 0; },
     async criarTarefa(t){ return ok(await sb.from('tarefas').insert(t).select().single()); },
     async empresas(){ return ok(await sb.from('empresas').select('*').order('nome').limit(5000)); },
     async sitfis(){ return ok(await sb.from('situacao_fiscal').select('*').order('nome').limit(5000)); },
@@ -614,6 +638,7 @@ function apiSupabase(){
       canal = sb.channel('agicon-' + uid)
         .on('postgres_changes', { event:'INSERT', schema:'public', table:'notificacoes', filter:'usuario=eq.' + uid }, p => aoNotificar(p.new))
         .on('postgres_changes', { event:'*', schema:'public', table:'tarefas' }, () => aoMudar())
+        .on('postgres_changes', { event:'*', schema:'public', table:'tempo_tarefa' }, () => aoMudar())
         .on('postgres_changes', { event:'INSERT', schema:'public', table:'mensagens' }, p => { const { imagem, ...m } = p.new || {}; if (imagem) S.imgCache[m.id] = imagem; if (m.id) aoMensagem(m); })
         .on('postgres_changes', { event:'UPDATE', schema:'public', table:'mensagens' }, p => { const { imagem, ...m } = p.new || {}; if (m.id) mensagemAlterada(m); })
         .subscribe();
@@ -624,7 +649,7 @@ function apiSupabase(){
 /* ================= conexão: modo demonstração (local) ================= */
 const EMPRESAS_DEMO = [{"codigo": 23, "nome": "MERCEARIA EXEMPLO LTDA", "apelido": "MERCEARIA EXEMPLO", "cnpj": null, "ativo": true}, {"codigo": 21, "nome": "LABORATORIO EXEMPLO LTDA", "apelido": "LABORATORIO EXEMPLO", "cnpj": null, "ativo": true}, {"codigo": 141, "nome": "MOVEIS EXEMPLO LTDA", "apelido": "MOVEIS EXEMPLO", "cnpj": null, "ativo": true}, {"codigo": 11, "nome": "TELECOM EXEMPLO LTDA", "apelido": "TELECOM EXEMPLO", "cnpj": null, "ativo": true}, {"codigo": 33, "nome": "FARMACIA EXEMPLO LTDA", "apelido": "FARMACIA EXEMPLO", "cnpj": null, "ativo": true}, {"codigo": 27, "nome": "DISTRIBUIDORA EXEMPLO LTDA", "apelido": "DISTRIBUIDORA EXEMPLO", "cnpj": null, "ativo": false}];
 function apiDemo(){
-  const KEY = 'agicon-tarefas-demo-v6';
+  const KEY = 'agicon-tarefas-demo-v7';
   const ler = () => { try { return JSON.parse(localStorage.getItem(KEY) || 'null'); } catch(e){ return null; } };
   const gravar = () => { try { localStorage.setItem(KEY, JSON.stringify(db)); } catch(e){} };
   const clone = o => JSON.parse(JSON.stringify(o));
@@ -680,6 +705,8 @@ function apiDemo(){
       { id:++d.seq, conversa:'dm:u1:u2', de:'u2', texto:'Gilmar, a Mercearia Exemplo mandou as notas de entrada por WhatsApp. Já salvei na pasta.', criado_em:ts(1) }
     ];
     d.leituras = [{ usuario:'u1', conversa:'geral', lido_em:ts(3.5) }];
+    const SES = (tid, usuario, hAtras, min) => ({ id:++d.seq, tarefa_id:tid, usuario, inicio:ts(hAtras), fim: min == null ? null : new Date(Date.now() - hAtras*3600e3 + min*60e3).toISOString() });
+    d.tempos = [SES(1,'u2',28,95), SES(1,'u2',6,40), SES(1,'u2',0.4,null), SES(3,'u3',48,25), SES(5,'u2',60,70), SES(5,'u2',40,35)];
     d.notificacoes.push({ id:++d.seq, usuario:'u2', tarefa_id:2, tipo:'nova', texto:'Gilmar enviou uma tarefa: Renovar alvará da vigilância sanitária', lida:false, criado_em:ts(3) });
     d.notificacoes.push({ id:++d.seq, usuario:'u1', tarefa_id:5, tipo:'concluida', texto:'Eduarda concluiu: Enviar guias de dezembro aos clientes', lida:false, criado_em:ts(35) });
     d.notificacoes.push({ id:++d.seq, usuario:'u1', tarefa_id:4, tipo:'nova', texto:'Eduarda enviou uma tarefa: Conferir apuração do Simples antes de enviar a guia', lida:false, criado_em:ts(2) });
@@ -723,7 +750,19 @@ function apiDemo(){
       if (!admin()) throw new Error('Só o administrador pode alterar usuários.');
       Object.assign(db.usuarios.find(u=>u.id===id), patch); gravar();
     },
-    async tarefas(){ return clone(db.tarefas.filter(vejo)); },
+    async tarefas(){ db.tempos ||= []; S.tempoAbertos = new Map(db.tempos.filter(x => !x.fim).map(x => [x.tarefa_id, x.inicio])); return clone(db.tarefas.filter(vejo)); },
+    async temposTarefa(tid){ return clone((db.tempos||[]).filter(x => x.tarefa_id === tid).sort((a,b) => a.inicio.localeCompare(b.inicio))); },
+    async temposPeriodo(ini, fim){ return clone((db.tempos||[]).filter(x => x.inicio >= ini && x.inicio < fim)
+      .filter(x => { const t = db.tarefas.find(y => y.id === x.tarefa_id); return t && (admin() || x.usuario === uid || vejo(t)); })
+      .map(x => { const t = db.tarefas.find(y => y.id === x.tarefa_id); return { ...x, tarefas:{ titulo:t.titulo, empresa_id:t.empresa_id, cliente:t.cliente, status:t.status } }; })); },
+    async pausarTempo(id){ const a = (db.tempos||[]).find(x => x.tarefa_id === id && !x.fim); if (a){ a.fim = agora(); sis(id, 'Cronômetro pausado'); gravar(); } },
+    async retomarTempo(id){ const t = db.tarefas.find(x => x.id === id); if (!t) return;
+      if (t.status !== 'andamento') return this.atualizarTarefa(id, { status:'andamento' });
+      db.tempos ||= []; if (!db.tempos.some(x => x.tarefa_id === id && !x.fim)){ db.tempos.push({ id:++db.seq, tarefa_id:id, usuario:t.responsavel, inicio:agora(), fim:null }); sis(id, 'Cronômetro retomado'); gravar(); } },
+    async fecharEsquecidos(){ let n = 0; const h = isoLocal(new Date());
+      (db.tempos||[]).filter(x => !x.fim && isoLocal(new Date(x.inicio)) < h).forEach(x => { const d = new Date(x.inicio); const f = new Date(d.getFullYear(), d.getMonth(), d.getDate(), 18, 0);
+        x.fim = new Date(Math.max(f, d)).toISOString(); x.automatico = true; n++; db.comentarios.push({ id:++db.seq, tarefa_id:x.tarefa_id, autor:x.usuario, texto:'Cronômetro pausado automaticamente às 18h (ficou ligado de um dia para o outro)', sistema:true, criado_em:agora() }); });
+      if (n) gravar(); return n; },
     async empresas(){ return clone(db.empresas || []).sort((a,b)=>a.nome.localeCompare(b.nome)); },
     async sitfis(){ return clone(db.sitfis || []); },
     async sitfisHistorico(doc){ return clone((db.sitfisHist || []).filter(h => h.documento === doc).sort((a,b) => b.consultado_em.localeCompare(a.consultado_em))); },
@@ -755,6 +794,11 @@ function apiDemo(){
         sis(t.id, 'Repassada para ' + nome(t.responsavel));
         if (t.responsavel !== uid) notif(t.responsavel, t.id, 'nova', nome(uid) + ' repassou uma tarefa para você: ' + t.titulo);
       }
+      db.tempos ||= [];
+      if (old.status === 'andamento' && (t.status !== 'andamento' || t.responsavel !== old.responsavel))
+        db.tempos.filter(x => x.tarefa_id === t.id && !x.fim).forEach(x => x.fim = agora());
+      if (t.status === 'andamento' && (old.status !== 'andamento' || t.responsavel !== old.responsavel) && !db.tempos.some(x => x.tarefa_id === t.id && !x.fim))
+        db.tempos.push({ id:++db.seq, tarefa_id:t.id, usuario:t.responsavel, inicio:agora(), fim:null });
       if (t.status !== old.status){
         sis(t.id, 'Status: ' + STATUS[old.status] + ' → ' + STATUS[t.status]);
         const alvo = uid === t.responsavel ? t.criado_por : t.responsavel;
@@ -826,8 +870,18 @@ function apiDemo(){
 const S = {
   api:null, user:null, perfil:null, usuarios:[], tarefas:[], notifs:[], empresas:[], sitEmp:'ativas',
   mensagens:[], leituras:{}, online:new Set(), conversa:'geral', sitfis:[], sitFiltro:'', sitCat:'', imgCache:{}, anexo:null, mencoesPend:new Set(), editandoMsg:null, rascEdicao:'',
-  aba:'minhas', busca:'', pessoa:'', sinoAberto:false, alertados:new Set(), destacar:new Set()
+  aba:'minhas', busca:'', pessoa:'', sinoAberto:false, alertados:new Set(), destacar:new Set(),
+  tempoAbertos:new Map(), tempoMes:'', tempoDados:[], tempoPessoa:'', tempoAberta:null, tempoModal:[]
 };
+/* ---- cronômetro ---- */
+const segDe = (ini, fim) => Math.max(0, ((fim ? new Date(fim) : new Date()) - new Date(ini)) / 1000);
+const somaSeg = lista => lista.reduce((a, x) => a + segDe(x.inicio, x.fim), 0);
+function fmtDur(seg){ const m = Math.round(seg / 60); if (m < 60) return m + 'min'; const h = Math.floor(m / 60); return h + 'h ' + String(m % 60).padStart(2, '0') + 'min'; }
+function fmtRel(seg){ seg = Math.floor(seg); const h = Math.floor(seg / 3600), m = Math.floor(seg % 3600 / 60), s2 = seg % 60; return h + ':' + String(m).padStart(2,'0') + ':' + String(s2).padStart(2,'0'); }
+setInterval(() => document.querySelectorAll('[data-cron-ini]').forEach(el => {
+  const v = Number(el.dataset.base || 0) + segDe(el.dataset.cronIni);
+  el.textContent = el.dataset.fmt === 'rel' ? fmtRel(v) : fmtDur(v);
+}), 1000);
 const app = document.getElementById('app');
 const modal = document.getElementById('modal');
 const pessoa = id => S.usuarios.find(u=>u.id===id);
@@ -961,7 +1015,8 @@ function iniciarPolling(){
   tPolling = setInterval(async () => {
     if (!S.perfil) return;
     try {
-      if (await S.api.liberarAgendadas().catch(() => 0)){ S.tarefas = await S.api.tarefas(); renderTudo(true); }
+      const fechou = await S.api.fecharEsquecidos().catch(() => 0);
+      if ((await S.api.liberarAgendadas().catch(() => 0)) || fechou){ S.tarefas = await S.api.tarefas(); renderTudo(true); }
       if (S.diaAtual && S.diaAtual !== hoje()) renderTudo(true);
       S.diaAtual = hoje();
       const lista = await S.api.notificacoes();
@@ -1102,9 +1157,10 @@ function renderTudo(soDados=false){
     ['situacao','Situação Fiscal','shield', S.sitfis.filter(x => x.situacao === 'Irregular').length || null],
     ['empresas','Empresas','predio', S.empresas.filter(e=>e.ativo).length],
     ['concluidas','Concluídas','check', null],
+    ['tempo', admin ? 'Tempo por cliente' : 'Meu tempo', 'relogio', null],
     ...(admin ? [['usuarios','Usuários','shield', pend || null]] : [])
   ];
-  const TIT = { minhas:'Minhas tarefas', enviadas:'Enviadas por mim', agendadas:'Agendadas', painel:'Painel da equipe', concluidas:'Concluídas', usuarios:'Usuários', empresas:'Empresas', chat:'Chat da equipe', situacao:'Situação Fiscal' };
+  const TIT = { tempo: admin ? 'Tempo por cliente' : 'Meu tempo', minhas:'Minhas tarefas', enviadas:'Enviadas por mim', agendadas:'Agendadas', painel:'Painel da equipe', concluidas:'Concluídas', usuarios:'Usuários', empresas:'Empresas', chat:'Chat da equipe', situacao:'Situação Fiscal' };
   const dataHoje = new Date().toLocaleDateString('pt-BR', { weekday:'long', day:'numeric', month:'long' });
   const saud = (h => h < 12 ? 'Bom dia' : h < 18 ? 'Boa tarde' : 'Boa noite')(new Date().getHours());
   const focoBusca = document.activeElement?.id === 'busca';
@@ -1169,7 +1225,8 @@ function itemTarefa(t, { mostrarResp=false, mostrarDe=false } = {}){
       <div class="tit">${esc(t.titulo)}
         <span class="chip st-${t.status}">${STATUS[t.status]}</span>
         ${['alta','urgente'].includes(t.prioridade) ? `<span class="chip pr-${t.prioridade}">${PRIOR[t.prioridade]}</span>` : ''}
-        ${agendadaFutura(t) ? `<span class="chip ag">${ic('cal')}Agendada · ${fmtCurta(t.agendada_para)}</span>` : ''}</div>
+        ${agendadaFutura(t) ? `<span class="chip ag">${ic('cal')}Agendada · ${fmtCurta(t.agendada_para)}</span>` : ''}
+        ${S.tempoAbertos.has(t.id) ? `<span class="chip cron" title="Cronômetro ligado">${ic('relogio')}<span data-cron-ini="${S.tempoAbertos.get(t.id)}">${fmtDur(segDe(S.tempoAbertos.get(t.id)))}</span></span>` : ''}</div>
       <div class="meta">
         ${clienteDe(t) ? `<span>${ic('predio')}${esc(clienteDe(t))}</span>` : ''}
         <span class="${atrasada?'atr':ehHoje?'hj':''}">${ic(atrasada?'alerta':'cal')}${prazoTxt}</span>
@@ -1311,6 +1368,7 @@ function conteudoAba(){
       </div></div>`;
   }
   if (S.aba === 'situacao') return conteudoSituacao();
+  if (S.aba === 'tempo') return conteudoTempo();
   if (S.aba === 'empresas'){
     const q = S.busca.trim().toLowerCase();
     const sit = S.sitEmp;
@@ -1368,6 +1426,9 @@ function ligarCampos(){
   const b = document.getElementById('busca');
   b?.addEventListener('input', e => { S.busca = e.target.value; renderTudo(); });
   document.getElementById('filtro-pessoa')?.addEventListener('change', e => { S.pessoa = e.target.value; renderTudo(); });
+  document.getElementById('tempo-mes')?.addEventListener('change', async e => { if (!e.target.value) return; S.tempoMes = e.target.value; S.tempoAberta = null; await carregarTempo(); renderTudo(); });
+  document.getElementById('tempo-pessoa')?.addEventListener('change', e => { S.tempoPessoa = e.target.value; renderTudo(); });
+  document.getElementById('tempo-valor')?.addEventListener('change', e => { try { localStorage.setItem('agicon-valor-hora', e.target.value); } catch(x){} renderTudo(); });
   document.getElementById('filtro-sit-emp')?.addEventListener('change', e => { S.sitEmp = e.target.value; renderTudo(); });
   document.getElementById('troca-usuario')?.addEventListener('change', async e => { const u = await S.api.entrar(e.target.value); await entrouComo(u); });
   document.querySelectorAll('select[data-papel]').forEach(s => s.addEventListener('change', async e => {
@@ -1385,7 +1446,8 @@ async function abrirTarefa(id){
   // marca avisos desta tarefa como lidos
   const ids = S.notifs.filter(n=>!n.lida && n.tarefa_id===id).map(n=>n.id);
   if (ids.length){ S.notifs.forEach(n=>{ if (ids.includes(n.id)) n.lida=true; }); atualizarSino(); S.api.marcarLidas(ids).catch(()=>{}); }
-  const comentarios = await S.api.comentarios(id);
+  const [comentarios, tempos] = await Promise.all([S.api.comentarios(id), S.api.temposTarefa(id).catch(() => [])]);
+  S.tempoModal = tempos;
   renderModalTarefa(t, comentarios);
 }
 
@@ -1396,9 +1458,17 @@ function renderModalTarefa(t, comentarios){
   const pode = souResp || souCriador || admin;
   const h = hoje();
   const prazoTxt = t.prazo ? fmtData(t.prazo) + (aberta && t.prazo < h ? ' (atrasada)' : aberta && t.prazo===h ? ' (hoje)' : '') : 'Sem prazo';
+  const tempos = (S.tempoModal || []).filter(x => x.tarefa_id === t.id);
+  const aberto = tempos.find(x => !x.fim), rodando = !!aberto;
+  const fechadoSeg = somaSeg(tempos.filter(x => x.fim));
+  const cron = (tempos.length || t.status === 'andamento') ? `<div class="cron-box ${rodando ? 'on' : ''}">${ic('relogio')}<span>Tempo gasto</span>
+      <span class="tv" ${rodando ? `data-cron-ini="${aberto.inicio}" data-base="${fechadoSeg}" data-fmt="rel"` : ''}>${fmtRel(fechadoSeg + (aberto ? segDe(aberto.inicio) : 0))}</span>
+      <span class="st">${rodando ? 'Contando' : t.status === 'aguardando' ? 'Pausado · aguardando cliente' : aberta ? 'Pausado' : 'Encerrado'}</span></div>` : '';
   let botoes = '';
   if (pode && aberta){
     if (t.status !== 'andamento') botoes += `<button class="btn" data-acao="status" data-id="${t.id}" data-st="andamento">${ic('play')}Iniciar</button>`;
+    else if (rodando) botoes += `<button class="btn" data-acao="tempo-pausar" data-id="${t.id}">${ic('pausa')}Pausar</button>`;
+    else botoes += `<button class="btn" data-acao="tempo-retomar" data-id="${t.id}">${ic('play')}Retomar</button>`;
     if (t.status !== 'aguardando') botoes += `<button class="btn" data-acao="status" data-id="${t.id}" data-st="aguardando" style="color:var(--lilas)">${ic('pausa')}Aguardando cliente</button>`;
     botoes += `<button class="btn verde" data-acao="status" data-id="${t.id}" data-st="concluida">${ic('ok')}Concluir</button>`;
   }
@@ -1424,6 +1494,7 @@ function renderModalTarefa(t, comentarios){
       </div>
       ${agendadaFutura(t) ? `<div class="ag-aviso">${ic('cal')}<span>Agendada para <b>${diaSemana(t.agendada_para)}</b>. Até lá ela fica só na aba Agendadas.</span></div>` : ''}
       ${t.descricao ? `<div class="desc">${esc(t.descricao)}</div>` : ''}
+      ${cron}
       ${botoes ? `<div class="acoes-t">${botoes}</div>` : ''}
       <div class="hist"><h4>Histórico e comentários</h4>
         ${comentarios.map(c => `<div class="c ${c.sistema?'sis':''}">${c.sistema ? '' : `<b>${esc(nomeDe(c.autor))}:</b> `}${esc(c.texto)} <span class="q">— ${c.sistema ? esc(nomeDe(c.autor)) + ', ' : ''}${fmtQuando(c.criado_em)}</span></div>`).join('') || '<div class="c sis">Sem registros.</div>'}
@@ -1880,6 +1951,84 @@ async function abrirPdfSitfis(doc, quando){
   } catch(err){ if (janela) janela.close(); toast(err.message, { tipo:'erro', icone:'alerta', tempo:6000 }); }
 }
 
+/* ------------------------- tempo por cliente ------------------------- */
+function mesAtual(){ const d = new Date(); return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0'); }
+async function carregarTempo(){
+  if (!S.tempoMes) S.tempoMes = mesAtual();
+  const [a, m] = S.tempoMes.split('-').map(Number);
+  const ini = new Date(a, m - 1, 1).toISOString(), fim = new Date(a, m, 1).toISOString();
+  try { S.tempoDados = await S.api.temposPeriodo(ini, fim); } catch(err){ S.tempoDados = []; toast(err.message, { tipo:'erro', icone:'alerta' }); }
+}
+function linhasTempo(){
+  const dados = (S.tempoDados || []).filter(x => !S.tempoPessoa || x.usuario === S.tempoPessoa);
+  const porEmp = new Map();
+  for (const x of dados){
+    const t = x.tarefas || {}; const e = t.empresa_id && empresa(t.empresa_id);
+    const chave = e ? 'e' + e.id : t.cliente ? 'c' + t.cliente : 'sem';
+    const nome = e ? rotuloEmp(e) : t.cliente || 'Sem empresa (tarefas internas)';
+    if (!porEmp.has(chave)) porEmp.set(chave, { chave, nome, seg:0, tarefas:new Map(), pessoas:new Map() });
+    const g = porEmp.get(chave), s = segDe(x.inicio, x.fim);
+    g.seg += s; g.pessoas.set(x.usuario, (g.pessoas.get(x.usuario) || 0) + s);
+    if (!g.tarefas.has(x.tarefa_id)) g.tarefas.set(x.tarefa_id, { id:x.tarefa_id, titulo:t.titulo || '(tarefa)', status:t.status, seg:0, pessoas:new Set(), rodando:false });
+    const tt = g.tarefas.get(x.tarefa_id); tt.seg += s; tt.pessoas.add(x.usuario); if (!x.fim) tt.rodando = true;
+  }
+  return [...porEmp.values()].sort((a, b) => b.seg - a.seg);
+}
+function conteudoTempo(){
+  const admin = souAdmin();
+  const grupos = linhasTempo();
+  const total = grupos.reduce((a, g) => a + g.seg, 0);
+  const valorHora = Number(String((() => { try { return localStorage.getItem('agicon-valor-hora') || ''; } catch(e){ return ''; } })()).replace(',', '.')) || 0;
+  const custo = s => valorHora ? (s / 3600 * valorHora).toLocaleString('pt-BR', { style:'currency', currency:'BRL' }) : '';
+  const nTarefas = grupos.reduce((a, g) => a + g.tarefas.size, 0);
+  const pessoasMes = [...new Set((S.tempoDados || []).map(x => x.usuario))].map(pessoa).filter(Boolean);
+  const c = (icone, cor, fundo, v, r) => `<div class="cartao"><div class="ic" style="background:${fundo};color:${cor}">${ic(icone)}</div><div><div class="v" style="color:${cor}">${v}</div><div class="r">${r}</div></div></div>`;
+  const topo = `<p class="nota" style="margin:-4px 0 14px">O cronômetro liga quando a tarefa é <b>iniciada</b> e para em <b>Aguardando cliente</b>, <b>Pausar</b>, <b>Concluir</b> ou <b>Cancelar</b>. Se alguém esquecer ligado, ele para sozinho às 18h.${admin ? '' : ' Aqui aparece o seu tempo e o das tarefas que você pediu.'}</p>
+    <div class="tempo-topo">
+      <div class="campo"><label for="tempo-mes">Mês</label><input id="tempo-mes" type="month" value="${S.tempoMes || mesAtual()}"></div>
+      ${pessoasMes.length > 1 || S.tempoPessoa ? `<div class="campo"><label for="tempo-pessoa">Pessoa</label><select id="tempo-pessoa"><option value="">Toda a equipe</option>${pessoasMes.map(u => `<option value="${u.id}" ${S.tempoPessoa === u.id ? 'selected' : ''}>${esc(u.nome)}</option>`).join('')}</select></div>` : ''}
+      ${admin ? `<div class="campo"><label for="tempo-valor">Custo da hora (R$) <small style="font-weight:400;color:var(--suave)">opcional</small></label><input id="tempo-valor" inputmode="decimal" placeholder="Ex.: 45,00" value="${valorHora ? String(valorHora).replace('.', ',') : ''}" style="min-width:120px;width:140px"></div>` : ''}
+      <span style="flex:1"></span>
+      <button class="btn" data-acao="tempo-exportar" ${grupos.length ? '' : 'disabled'}>${ic('baixar')}Exportar para Excel</button>
+    </div>`;
+  const cards = `<div class="resumo">
+    ${c('relogio', 'var(--marinho)', 'var(--marinho-cl)', fmtDur(total), 'Tempo registrado no mês')}
+    ${c('predio', 'var(--azul)', 'var(--azul-cl)', grupos.filter(g => g.chave !== 'sem').length, 'Clientes atendidos')}
+    ${c('ok', 'var(--verde)', 'var(--verde-cl)', nTarefas, 'Tarefas com tempo')}
+    ${valorHora ? c('alerta', 'var(--laranja)', 'var(--laranja-cl)', custo(total), 'Custo estimado') : c('equipe', 'var(--laranja)', 'var(--laranja-cl)', grupos.length ? fmtDur(total / Math.max(1, grupos.filter(g => g.chave !== 'sem').length)) : '0min', 'Média por cliente')}
+  </div>`;
+  if (!grupos.length) return topo + cards + vazio('Nenhum tempo registrado neste mês.<br><small>O tempo começa a contar quando alguém clica em <b>Iniciar</b> numa tarefa.</small>');
+  const max = grupos[0].seg || 1;
+  const linhas = grupos.map(g => {
+    const aberto = S.tempoAberta === g.chave;
+    const pess = [...g.pessoas.entries()].sort((a, b) => b[1] - a[1]).map(([u, s]) => esc(nomeDe(u).split(' ')[0]) + ' ' + fmtDur(s)).join(' · ');
+    let html = `<tr class="emp" data-acao="tempo-emp" data-id="${esc(g.chave)}"><td>${ic(aberto ? 'seta' : 'predio')} <b>${esc(g.nome)}</b></td><td class="num">${g.tarefas.size}</td>
+      <td class="num"><b>${fmtDur(g.seg)}</b><span class="pct"><i style="width:${g.seg / max * 100}%"></i></span></td><td class="num">${total ? Math.round(g.seg / total * 100) : 0}%</td>
+      ${valorHora ? `<td class="num">${custo(g.seg)}</td>` : ''}<td style="font-size:13px;color:var(--suave)">${pess}</td></tr>`;
+    if (aberto) html += [...g.tarefas.values()].sort((a, b) => b.seg - a.seg).map(tt => `<tr class="det ${S.tarefas.some(x => x.id === tt.id) ? 'det-lnk' : ''}" ${S.tarefas.some(x => x.id === tt.id) ? `data-acao="abrir" data-id="${tt.id}"` : ''}>
+      <td style="padding-left:34px">${esc(tt.titulo)} ${tt.status ? `<span class="chip st-${tt.status}">${STATUS[tt.status] || ''}</span>` : ''}${tt.rodando ? ` <span class="chip cron">${ic('relogio')}contando</span>` : ''}</td><td></td>
+      <td class="num">${fmtDur(tt.seg)}</td><td></td>${valorHora ? `<td class="num">${custo(tt.seg)}</td>` : ''}<td style="color:var(--suave)">${[...tt.pessoas].map(u => esc(nomeDe(u).split(' ')[0])).join(', ')}</td></tr>`).join('');
+    return html;
+  }).join('');
+  return topo + cards + `<div class="cartao" style="display:block;padding:8px 12px;overflow-x:auto"><table class="gob-tab tempo-tab">
+    <thead><tr><th>Empresa</th><th class="num">Tarefas</th><th class="num">Tempo</th><th class="num">%</th>${valorHora ? '<th class="num">Custo</th>' : ''}<th>Quem trabalhou</th></tr></thead>
+    <tbody>${linhas}</tbody></table></div><p class="nota" style="margin-top:10px">Clique numa empresa para ver as tarefas. O tempo entra no mês em que foi iniciado.</p>`;
+}
+function exportarTempo(){
+  const grupos = linhasTempo();
+  const valorHora = Number(String((() => { try { return localStorage.getItem('agicon-valor-hora') || ''; } catch(e){ return ''; } })()).replace(',', '.')) || 0;
+  const horas = s => (s / 3600).toLocaleString('pt-BR', { minimumFractionDigits:2, maximumFractionDigits:2 });
+  const linhas = [['Mês','Empresa','Tarefa','Status','Pessoas','Horas (decimal)','Tempo','Custo estimado (R$)']];
+  for (const g of grupos){
+    for (const tt of [...g.tarefas.values()].sort((a, b) => b.seg - a.seg))
+      linhas.push([S.tempoMes, g.nome, tt.titulo, STATUS[tt.status] || '', [...tt.pessoas].map(nomeDe).join(', '), horas(tt.seg), fmtDur(tt.seg), valorHora ? (tt.seg / 3600 * valorHora).toLocaleString('pt-BR', { minimumFractionDigits:2, maximumFractionDigits:2 }) : '']);
+    linhas.push([S.tempoMes, g.nome, 'TOTAL DA EMPRESA', '', '', horas(g.seg), fmtDur(g.seg), valorHora ? (g.seg / 3600 * valorHora).toLocaleString('pt-BR', { minimumFractionDigits:2, maximumFractionDigits:2 }) : '']);
+  }
+  const csv = '\ufeff' + linhas.map(l => l.map(v => '"' + String(v).replace(/"/g, '""') + '"').join(';')).join('\r\n');
+  const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([csv], { type:'text/csv;charset=utf-8' }));
+  a.download = `Tempo_por_cliente_${S.tempoMes}.csv`; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+}
+
 function exportarSituacao(){
   const linhas = [['CNPJ/CPF','Empresa','Situação','Total em aberto (R$)','Inscrições Dívida Ativa','Pendências','Categorias','Mudança','Erro','Data da consulta','PDF']];
   for (const x of S.sitfis) linhas.push([fmtDoc(x.documento), nomeSit(x), x.situacao, Number(x.valor_total || 0).toLocaleString('pt-BR', { minimumFractionDigits:2 }), inscricoesAbertas(x).length,
@@ -2054,7 +2203,16 @@ async function mudarStatus(id, st){
     await S.api.atualizarTarefa(id, { status:st });
     S.tarefas = await S.api.tarefas();
     if (st === 'concluida'){ toast('Tarefa concluída! Quem pediu foi avisado.', { tipo:'sucesso', icone:'ok', tempo:4000 }); modal.innerHTML = ''; }
-    else { const t = S.tarefas.find(x=>x.id===id); if (t) renderModalTarefa(t, await S.api.comentarios(id)); }
+    else { const t = S.tarefas.find(x=>x.id===id); if (t){ S.tempoModal = await S.api.temposTarefa(id).catch(() => []); renderModalTarefa(t, await S.api.comentarios(id)); } }
+    renderTudo();
+  } catch(err){ toast(err.message, { tipo:'erro', icone:'alerta' }); }
+}
+async function acaoTempo(id, pausar){
+  try {
+    if (pausar) await S.api.pausarTempo(id); else await S.api.retomarTempo(id);
+    S.tarefas = await S.api.tarefas();
+    const t = S.tarefas.find(x => x.id === id);
+    if (t && modal.innerHTML){ S.tempoModal = await S.api.temposTarefa(id).catch(() => []); renderModalTarefa(t, await S.api.comentarios(id)); }
     renderTudo();
   } catch(err){ toast(err.message, { tipo:'erro', icone:'alerta' }); }
 }
@@ -2074,7 +2232,7 @@ document.addEventListener('click', async e => {
       case 'demo-resetar': if (await confirmar('Apagar os testes e voltar ao exemplo inicial?', 'Recomeçar')){ S.api.resetar(); location.reload(); } break;
       case 'recarregar-pagina': location.reload(); break;
       case 'sair': clearInterval(tPolling); clearInterval(tVisto); await S.api.sair(); S.perfil = null; S.user = null; S.notifs = []; S.alertados.clear(); document.title='Tarefas · Agicon'; telaLogin(); break;
-      case 'aba': S.aba = el.dataset.aba; S.busca = ''; if (S.aba === 'situacao'){ S.sitfis = await S.api.sitfis().catch(() => S.sitfis); S.sitPdfs = await S.api.sitfisPdfs().catch(() => S.sitPdfs || []); } renderTudo(); break;
+      case 'aba': S.aba = el.dataset.aba; S.busca = ''; if (S.aba === 'tempo') await carregarTempo(); if (S.aba === 'situacao'){ S.sitfis = await S.api.sitfis().catch(() => S.sitfis); S.sitPdfs = await S.api.sitfisPdfs().catch(() => S.sitPdfs || []); } renderTudo(); break;
       case 'home': if (modal.innerHTML) await fecharModal(); if (modal.innerHTML) break; S.aba = 'minhas'; S.busca = ''; S.pessoa = ''; S.sinoAberto = false; renderTudo(); window.scrollTo({ top:0, behavior:'smooth' }); break;
       case 'nova': abrirFormulario(); break;
       case 'editar': abrirFormulario(S.tarefas.find(x=>x.id===numId)); break;
@@ -2125,6 +2283,10 @@ document.addEventListener('click', async e => {
       case 'fechar': await fecharModal(); break;
       case 'status': await mudarStatus(numId, el.dataset.st); break;
       case 'concluir-rapido': await mudarStatus(numId, 'concluida'); break;
+      case 'tempo-pausar': await acaoTempo(numId, true); break;
+      case 'tempo-retomar': await acaoTempo(numId, false); break;
+      case 'tempo-emp': S.tempoAberta = S.tempoAberta === id ? null : id; renderTudo(); break;
+      case 'tempo-exportar': exportarTempo(); break;
       case 'comentar': {
         const txt = document.getElementById('novo-coment').value.trim(); if (!txt) return;
         await S.api.comentar(numId, txt, S.perfil.id);
@@ -2173,6 +2335,7 @@ async function entrouComo(user){
   S.perfil = await S.api.meuPerfil(user.id);
   if (!S.perfil || !S.perfil.ativo){ telaAguardando(); return; }
   await S.api.liberarAgendadas().catch(() => 0);
+  await S.api.fecharEsquecidos().catch(() => 0);
   const [usuarios, tarefas, notifs, empresas] = await Promise.all([S.api.usuarios(), S.api.tarefas(), S.api.notificacoes(), S.api.empresas()]);
   S.usuarios = usuarios; S.tarefas = tarefas; S.notifs = notifs; S.empresas = empresas;
   S.sitfis = await S.api.sitfis().catch(() => []);
