@@ -2240,7 +2240,7 @@ document.addEventListener('click', async e => {
   const el = e.target.closest('[data-acao]'); if (!el) return;
   const a = el.dataset.acao, id = el.dataset.id;
   const numId = id && /^\d+$/.test(id) ? Number(id) : id;
-  if (a === 'fundo-modal'){ if (e.target === el && !modal.querySelector('form')) fecharModal(); return; }
+  if (a === 'fundo-modal'){ if (e.target === el && el.classList.contains('lightbox')) fecharModal(); return; }  // janelas só fecham no X / Esc (exceto a foto ampliada)
   if (a !== 'sino' && !el.closest('.painel-notif') && S.sinoAberto){ S.sinoAberto = false; renderPainelNotif(); }
   try {
     switch(a){
