@@ -252,6 +252,8 @@
   .pdf-linha span{flex:1;overflow-wrap:anywhere}
   .pdf-linha code{font-size:12px;color:var(--suave)}
   .chip-bt{border:0;cursor:pointer;font-family:inherit}
+  .chip.ag{background:var(--marinho-cl);color:var(--marinho);display:inline-flex;align-items:center;gap:4px}.chip.ag .i{width:12px;height:12px}
+  .ag-aviso{display:flex;gap:10px;align-items:center;background:var(--marinho-cl2);border:1px solid var(--linha);border-radius:12px;padding:10px 14px;margin-bottom:12px;color:var(--marinho);font-size:14px}
   .env-cards{display:grid;grid-template-columns:repeat(5,1fr);gap:12px;margin-bottom:14px}
   .env-card{position:relative;display:flex;align-items:center;gap:12px;border:2px solid transparent;background:#fff;border-radius:14px;padding:14px;box-shadow:var(--sombra);cursor:pointer;font:inherit;text-align:left;opacity:.55;transition:opacity .12s,border-color .12s,transform .12s}
   .env-card:hover{opacity:.85;transform:translateY(-1px)}
@@ -588,6 +590,7 @@ function apiSupabase(){
       const r = ok(await q.limit(1)); return r[0]?.pdf_b64 || null; },
     async salvarEmpresa(e){ const { id, ...d } = e; if (id) ok(await sb.from('empresas').update(d).eq('id', id)); else ok(await sb.from('empresas').insert(d)); },
     async atualizarTarefa(id, patch){ ok(await sb.from('tarefas').update(patch).eq('id', id)); },
+    async liberarAgendadas(){ const { data, error } = await sb.rpc('liberar_agendadas'); if (error) throw error; return data || 0; },
     async comentarios(tid){ return ok(await sb.from('comentarios').select('*').eq('tarefa_id', tid).order('criado_em')); },
     async comentar(tid, texto, autor){ ok(await sb.from('comentarios').insert({ tarefa_id: tid, texto, autor })); },
     async notificacoes(){ return ok(await sb.from('notificacoes').select('*').order('criado_em', { ascending:false }).limit(60)); },
@@ -729,13 +732,18 @@ function apiDemo(){
     async salvarEmpresa(e){ db.empresas ||= []; if (e.id) Object.assign(db.empresas.find(x=>x.id===e.id), e); else db.empresas.push({ ...e, id:++db.seq, criado_em:agora() }); gravar(); },
     async criarTarefa(t){
       const n = { id:++db.seq, titulo:t.titulo, descricao:t.descricao||null, cliente:t.cliente||null, empresa_id:t.empresa_id||null, criado_por:uid,
-        responsavel:t.responsavel, prazo:t.prazo||null, prioridade:t.prioridade||'normal', status:'nova',
+        responsavel:t.responsavel, prazo:t.prazo||null, prioridade:t.prioridade||'normal', status:'nova', agendada_para:t.agendada_para||null, agenda_avisada:false,
         criado_em:agora(), atualizado_em:agora(), concluido_em:null };
       db.tarefas.push(n);
-      sis(n.id, 'Tarefa criada para ' + nome(n.responsavel));
-      if (n.responsavel !== uid) notif(n.responsavel, n.id, 'nova', nome(uid) + ' enviou uma tarefa: ' + n.titulo);
+      const fut = n.agendada_para && n.agendada_para > isoLocal(new Date());
+      sis(n.id, 'Tarefa criada para ' + nome(n.responsavel) + (fut ? ', agendada para ' + fmtData(n.agendada_para) : ''));
+      if (n.responsavel !== uid && !fut) notif(n.responsavel, n.id, 'nova', nome(uid) + ' enviou uma tarefa: ' + n.titulo);
       gravar(); return clone(n);
     },
+    async liberarAgendadas(){ let n = 0; const h = isoLocal(new Date());
+      db.tarefas.filter(t => t.agendada_para && t.agendada_para <= h && !t.agenda_avisada && ['nova','andamento','aguardando'].includes(t.status))
+        .forEach(t => { t.agenda_avisada = true; notif(t.responsavel, t.id, 'nova', 'Tarefa agendada para hoje: ' + t.titulo); n++; });
+      if (n) gravar(); return n; },
     async atualizarTarefa(id, patch){
       const t = db.tarefas.find(x=>x.id===id);
       if (!t || !vejo(t)) throw new Error('Você não tem permissão para isso.');
@@ -752,6 +760,10 @@ function apiDemo(){
         const alvo = uid === t.responsavel ? t.criado_por : t.responsavel;
         if (alvo !== uid) notif(alvo, t.id, t.status==='concluida' ? 'concluida' : 'status',
           t.status==='concluida' ? nome(uid) + ' concluiu: ' + t.titulo : nome(uid) + ' mudou para "' + STATUS[t.status] + '": ' + t.titulo);
+      }
+      if ((t.agendada_para||null) !== (old.agendada_para||null)){
+        t.agenda_avisada = false;
+        sis(t.id, t.agendada_para ? 'Agendada para ' + fmtData(t.agendada_para) : 'Agendamento removido (tarefa liberada)');
       }
       if ((t.prazo||null) !== (old.prazo||null)){
         sis(t.id, 'Prazo alterado para ' + (t.prazo ? fmtData(t.prazo) : 'sem prazo'));
@@ -949,6 +961,9 @@ function iniciarPolling(){
   tPolling = setInterval(async () => {
     if (!S.perfil) return;
     try {
+      if (await S.api.liberarAgendadas().catch(() => 0)){ S.tarefas = await S.api.tarefas(); renderTudo(true); }
+      if (S.diaAtual && S.diaAtual !== hoje()) renderTudo(true);
+      S.diaAtual = hoje();
       const lista = await S.api.notificacoes();
       lista.filter(n => !n.lida && !S.alertados.has(n.id)).reverse().forEach(alertar);
       S.notifs = lista; atualizarSino();
@@ -1059,8 +1074,19 @@ function bannerDemo(){
 }
 
 /* --------------------------- tela principal --------------------------- */
-function minhasAbertas(){ return S.tarefas.filter(t => t.responsavel===S.perfil.id && ABERTOS.includes(t.status)); }
-function enviadasAbertas(){ return S.tarefas.filter(t => t.criado_por===S.perfil.id && t.responsavel!==S.perfil.id && ABERTOS.includes(t.status)); }
+const agendadaFutura = t => !!(t.agendada_para && t.agendada_para > hoje() && ABERTOS.includes(t.status));
+const ativaHoje = t => ABERTOS.includes(t.status) && !agendadaFutura(t);
+function minhasAbertas(){ return S.tarefas.filter(t => t.responsavel===S.perfil.id && ativaHoje(t)); }
+function enviadasAbertas(){ return S.tarefas.filter(t => t.criado_por===S.perfil.id && t.responsavel!==S.perfil.id && ativaHoje(t)); }
+function minhasAgendadas(){ return S.tarefas.filter(t => agendadaFutura(t) && (t.responsavel===S.perfil.id || t.criado_por===S.perfil.id || souAdmin())); }
+const diaSemana = iso => new Date(iso + 'T12:00:00').toLocaleDateString('pt-BR', { weekday:'long', day:'2-digit', month:'2-digit', year:'numeric' });
+function proxDia(tipo){ const d = new Date(); d.setHours(12,0,0,0);
+  if (tipo === 'amanha') d.setDate(d.getDate()+1);
+  else if (tipo === 'segunda') d.setDate(d.getDate() + ((8 - d.getDay()) % 7 || 7));
+  else if (tipo === 'semana') d.setDate(d.getDate()+7);
+  else if (tipo === 'mes1') { d.setMonth(d.getMonth()+1, 1); }
+  else if (tipo === 'mes') d.setMonth(d.getMonth()+1);
+  return isoLocal(d); }
 
 function renderTudo(soDados=false){
   if (!S.perfil) return;
@@ -1070,14 +1096,15 @@ function renderTudo(soDados=false){
   const abas = [
     ['minhas','Minhas tarefas','inbox', minhasAbertas().length],
     ['enviadas','Enviadas por mim','send', enviadasAbertas().length],
-    ...(admin ? [['painel','Painel da equipe','equipe', S.tarefas.filter(t=>ABERTOS.includes(t.status)).length]] : []),
+    ['agendadas','Agendadas','cal', minhasAgendadas().length || null],
+    ...(admin ? [['painel','Painel da equipe','equipe', S.tarefas.filter(ativaHoje).length]] : []),
     ['chat','Chat da equipe','msg', totalNaoLidas() || null],
     ['situacao','Situação Fiscal','shield', S.sitfis.filter(x => x.situacao === 'Irregular').length || null],
     ['empresas','Empresas','predio', S.empresas.filter(e=>e.ativo).length],
     ['concluidas','Concluídas','check', null],
     ...(admin ? [['usuarios','Usuários','shield', pend || null]] : [])
   ];
-  const TIT = { minhas:'Minhas tarefas', enviadas:'Enviadas por mim', painel:'Painel da equipe', concluidas:'Concluídas', usuarios:'Usuários', empresas:'Empresas', chat:'Chat da equipe', situacao:'Situação Fiscal' };
+  const TIT = { minhas:'Minhas tarefas', enviadas:'Enviadas por mim', agendadas:'Agendadas', painel:'Painel da equipe', concluidas:'Concluídas', usuarios:'Usuários', empresas:'Empresas', chat:'Chat da equipe', situacao:'Situação Fiscal' };
   const dataHoje = new Date().toLocaleDateString('pt-BR', { weekday:'long', day:'numeric', month:'long' });
   const saud = (h => h < 12 ? 'Bom dia' : h < 18 ? 'Boa tarde' : 'Boa noite')(new Date().getHours());
   const focoBusca = document.activeElement?.id === 'busca';
@@ -1141,7 +1168,8 @@ function itemTarefa(t, { mostrarResp=false, mostrarDe=false } = {}){
     <div class="corpo">
       <div class="tit">${esc(t.titulo)}
         <span class="chip st-${t.status}">${STATUS[t.status]}</span>
-        ${['alta','urgente'].includes(t.prioridade) ? `<span class="chip pr-${t.prioridade}">${PRIOR[t.prioridade]}</span>` : ''}</div>
+        ${['alta','urgente'].includes(t.prioridade) ? `<span class="chip pr-${t.prioridade}">${PRIOR[t.prioridade]}</span>` : ''}
+        ${agendadaFutura(t) ? `<span class="chip ag">${ic('cal')}Agendada · ${fmtCurta(t.agendada_para)}</span>` : ''}</div>
       <div class="meta">
         ${clienteDe(t) ? `<span>${ic('predio')}${esc(clienteDe(t))}</span>` : ''}
         <span class="${atrasada?'atr':ehHoje?'hj':''}">${ic(atrasada?'alerta':'cal')}${prazoTxt}</span>
@@ -1191,10 +1219,10 @@ function conteudoAba(){
     const h = hoje();
     if (!S.envFiltro) S.envFiltro = new Set(['atrasadas','hoje','avencer']);
     let base = S.tarefas.filter(t => t.criado_por===me && t.responsavel!==me);
-    const pessoasEnv = [...new Set(base.filter(t => ABERTOS.includes(t.status)).map(t => t.responsavel))].map(pessoa).filter(Boolean);
+    const pessoasEnv = [...new Set(base.filter(ativaHoje).map(t => t.responsavel))].map(pessoa).filter(Boolean);
     if (S.envPessoa) base = base.filter(t => t.responsavel === S.envPessoa);
     const desde7 = new Date(Date.now()-7*864e5).toISOString();
-    const abertas = base.filter(t => ABERTOS.includes(t.status));
+    const abertas = base.filter(ativaHoje);
     const CAT = {
       atrasadas: ['Atrasadas','alerta','var(--vermelho)','var(--vermelho-cl)', abertas.filter(t => t.prazo && t.prazo < h)],
       hoje:      ['Vencem hoje','relogio','var(--laranja)','var(--laranja-cl)', abertas.filter(t => t.prazo === h)],
@@ -1218,8 +1246,16 @@ function conteudoAba(){
     return `<div class="env-cards">${cards}</div>${pessoasHtml}` + barraFiltros() +
       (blocos || vazio(nenhumFiltro ? 'Clique nos cartões acima para escolher o que mostrar.' : `Nada por aqui${S.busca?' com essa busca':''}. 🎉<br><small>Clique em outro cartão acima para ver mais.</small>`));
   }
+  if (S.aba === 'agendadas'){
+    const f = filtrar(minhasAgendadas()).sort((a,b) => a.agendada_para.localeCompare(b.agendada_para) || ordenarPrazo(a,b));
+    const datas = [...new Set(f.map(t => t.agendada_para))];
+    return `<p class="nota" style="margin:-4px 0 14px">Tarefas guardadas para o futuro. Cada uma <b>aparece sozinha na lista do responsável no dia marcado</b>, com aviso. Para agendar, abra a tarefa e clique em <b>Agendar</b>, ou use o campo "Agendar para" ao criar.</p>` + barraFiltros() +
+      (datas.length ? datas.map(d => { const l = f.filter(t => t.agendada_para === d);
+        return `<div class="grupo"><h3><span class="dot" style="background:var(--marinho)"></span>${diaSemana(d)} <span class="q">${l.length}</span></h3>${l.map(t => itemTarefa(t, { mostrarResp:true })).join('')}</div>`; }).join('')
+      : vazio(`Nenhuma tarefa agendada${S.busca?' com essa busca':''}.`));
+  }
   if (S.aba === 'painel'){
-    const abertas = S.tarefas.filter(t=>ABERTOS.includes(t.status));
+    const abertas = S.tarefas.filter(ativaHoje);
     const h = hoje();
     const pessoasAtivas = S.usuarios.filter(u=>u.ativo);
     const cards = pessoasAtivas.map(u => {
@@ -1367,6 +1403,9 @@ function renderModalTarefa(t, comentarios){
     botoes += `<button class="btn verde" data-acao="status" data-id="${t.id}" data-st="concluida">${ic('ok')}Concluir</button>`;
   }
   if (pode && !aberta) botoes += `<button class="btn" data-acao="status" data-id="${t.id}" data-st="andamento">${ic('ciclo')}Reabrir</button>`;
+  if (pode && aberta) botoes += agendadaFutura(t)
+      ? `<button class="btn" data-acao="agendar" data-id="${t.id}">${ic('cal')}Reagendar</button><button class="btn" data-acao="desagendar" data-id="${t.id}">${ic('play')}Trazer para hoje</button>`
+      : `<button class="btn" data-acao="agendar" data-id="${t.id}">${ic('cal')}Agendar</button>`;
   if ((souCriador || admin) && aberta) botoes += `<button class="btn vermelho" data-acao="status" data-id="${t.id}" data-st="cancelada">Cancelar tarefa</button>`;
   if (souCriador || admin) botoes += `<button class="btn" data-acao="editar" data-id="${t.id}">${ic('lapis')}Editar / repassar</button>`;
 
@@ -1383,6 +1422,7 @@ function renderModalTarefa(t, comentarios){
         <div><span>Pedida por</span><b>${esc(nomeDe(t.criado_por))}</b></div>
         <div><span>${t.status==='concluida' ? 'Concluída em' : 'Criada em'}</span><b>${fmtQuando(t.status==='concluida' ? t.concluido_em : t.criado_em)}</b></div>
       </div>
+      ${agendadaFutura(t) ? `<div class="ag-aviso">${ic('cal')}<span>Agendada para <b>${diaSemana(t.agendada_para)}</b>. Até lá ela fica só na aba Agendadas.</span></div>` : ''}
       ${t.descricao ? `<div class="desc">${esc(t.descricao)}</div>` : ''}
       ${botoes ? `<div class="acoes-t">${botoes}</div>` : ''}
       <div class="hist"><h4>Histórico e comentários</h4>
@@ -1415,7 +1455,9 @@ function abrirFormulario(t=null, pre={}){
             <button type="button" class="btn peq" data-acao="prazo-rapido" data-dias="0">Hoje</button>
             <button type="button" class="btn peq" data-acao="prazo-rapido" data-dias="1">Amanhã</button>
             <button type="button" class="btn peq" data-acao="prazo-rapido" data-dias="7">1 semana</button></div></div>
-        <div class="campo"><label>Prioridade</label><select name="prioridade">${Object.entries(PRIOR).map(([k,r])=>`<option value="${k}" ${k===v.prioridade?'selected':''}>${r}</option>`).join('')}</select></div>
+        <div class="campo"><label>Prioridade</label><select name="prioridade">${Object.entries(PRIOR).map(([k,r])=>`<option value="${k}" ${k===v.prioridade?'selected':''}>${r}</option>`).join('')}</select>
+          <label style="margin-top:12px">Agendar para <small style="font-weight:400;color:var(--suave)">(opcional)</small></label><input name="agendada_para" type="date" min="${proxDia('amanha')}" value="${esc(v.agendada_para && v.agendada_para > hoje() ? v.agendada_para : '')}">
+          <small style="color:var(--suave)">A tarefa só aparece na lista nesse dia.</small></div>
       </div>
       <div class="campo"><label>Detalhes / instruções</label><textarea name="descricao" rows="4" placeholder="Opcional">${esc(v.descricao||'')}</textarea></div>
     </div>
@@ -1438,6 +1480,8 @@ function abrirFormulario(t=null, pre={}){
       empresa_id: emp ? emp.id : (txtEmp && t ? t.empresa_id : null),
       cliente: emp ? (emp.apelido || emp.nome) : (txtEmp && t ? t.cliente : null),
       responsavel:d.responsavel, prazo:d.prazo || null, prioridade:d.prioridade };
+    if ('agendada_para' in d) dados.agendada_para = d.agendada_para && d.agendada_para > hoje() ? d.agendada_para : null;
+    if (dados.agendada_para && dados.prazo && dados.prazo < dados.agendada_para) dados.prazo = dados.agendada_para;
     const botao = e.target.querySelector('button.primario'); botao.disabled = true;
     try {
       if (t){ await S.api.atualizarTarefa(t.id, dados); toast('Tarefa atualizada.', { tipo:'sucesso', icone:'ok', tempo:3000 }); }
@@ -1975,6 +2019,33 @@ async function fecharModal(forcar=false){
   modal.innerHTML = '';
 }
 
+function abrirAgendar(id){
+  const t = S.tarefas.find(x => x.id === id); if (!t) return;
+  const q = (tipo, rot) => `<button type="button" class="btn peq" data-acao="agenda-rapida" data-tipo="${tipo}">${rot}</button>`;
+  modal.innerHTML = `<div class="fundo-modal" data-acao="fundo-modal"><div class="modal" style="max-width:520px">
+    <header><h2>${ic('cal')} Agendar tarefa<div class="sub" style="margin-top:4px">${esc(t.titulo)}</div></h2><button class="fechar" data-acao="agenda-voltar" data-id="${t.id}" title="Voltar">${ic('x')}</button></header>
+    <div class="conteudo">
+      <div class="campo"><label>Em que dia essa tarefa deve aparecer?</label>
+        <input id="ag-data" type="date" min="${proxDia('amanha')}" value="${esc(agendadaFutura(t) ? t.agendada_para : proxDia('segunda'))}">
+        <div style="display:flex;gap:6px;margin-top:8px;flex-wrap:wrap">${q('amanha','Amanhã')}${q('segunda','Próxima segunda')}${q('semana','Em 1 semana')}${q('mes1','Dia 1º do próximo mês')}${q('mes','Em 1 mês')}</div></div>
+      <p class="nota" style="margin:4px 0 0">Até lá ela sai da lista de pendentes e fica na aba <b>Agendadas</b>. No dia, ${esc(nomeDe(t.responsavel).split(' ')[0])} recebe o aviso.${t.prazo ? ' Se o prazo for antes dessa data, ele passa a ser o próprio dia agendado.' : ''}</p>
+    </div>
+    <footer><button type="button" class="btn" data-acao="agenda-voltar" data-id="${t.id}">Voltar</button><button class="btn primario" data-acao="agenda-salvar" data-id="${t.id}">${ic('cal')}Agendar</button></footer>
+  </div></div>`;
+}
+async function salvarAgendamento(id, data){
+  const t = S.tarefas.find(x => x.id === id); if (!t) return;
+  if (data !== null && !(data && data > hoje())){ toast('Escolha uma data a partir de amanhã.', { tipo:'erro', icone:'alerta' }); return; }
+  const patch = { agendada_para: data };
+  if (data && t.prazo && t.prazo < data) patch.prazo = data;
+  try {
+    await S.api.atualizarTarefa(id, patch);
+    S.tarefas = await S.api.tarefas();
+    toast(data ? `Agendada para ${fmtData(data)}. Ela aparece na lista nesse dia.` : 'Tarefa trazida de volta para a lista de hoje.', { tipo:'sucesso', icone:'ok', tempo:5000 });
+    modal.innerHTML = ''; renderTudo();
+  } catch(err){ toast(err.message, { tipo:'erro', icone:'alerta' }); }
+}
+
 async function mudarStatus(id, st){
   const txt = document.getElementById('novo-coment')?.value.trim();
   if (st === 'cancelada' && !(await confirmar('Cancelar esta tarefa? Ela vai para Concluídas como cancelada.', 'Cancelar tarefa'))) return;
@@ -2007,6 +2078,11 @@ document.addEventListener('click', async e => {
       case 'home': if (modal.innerHTML) await fecharModal(); if (modal.innerHTML) break; S.aba = 'minhas'; S.busca = ''; S.pessoa = ''; S.sinoAberto = false; renderTudo(); window.scrollTo({ top:0, behavior:'smooth' }); break;
       case 'nova': abrirFormulario(); break;
       case 'editar': abrirFormulario(S.tarefas.find(x=>x.id===numId)); break;
+      case 'agendar': abrirAgendar(numId); break;
+      case 'agenda-rapida': { const inp = document.getElementById('ag-data'); if (inp) inp.value = proxDia(el.dataset.tipo); break; }
+      case 'agenda-salvar': await salvarAgendamento(numId, document.getElementById('ag-data')?.value); break;
+      case 'agenda-voltar': abrirTarefa(numId); break;
+      case 'desagendar': await salvarAgendamento(numId, null); break;
       case 'nova-empresa': abrirEmpresa(null, 'dados'); break;
       case 'abrir-dm': S.conversa = convDM(id, S.perfil.id); S.aba = 'chat'; renderTudo(); break;
       case 'abrir-conversa': if (S.conversa !== id){ S.anexo = null; S.mencoesPend = new Set(); S.editandoMsg = null; } S.conversa = id; renderTudo(); break;
@@ -2096,6 +2172,7 @@ async function entrouComo(user){
   S.user = user;
   S.perfil = await S.api.meuPerfil(user.id);
   if (!S.perfil || !S.perfil.ativo){ telaAguardando(); return; }
+  await S.api.liberarAgendadas().catch(() => 0);
   const [usuarios, tarefas, notifs, empresas] = await Promise.all([S.api.usuarios(), S.api.tarefas(), S.api.notificacoes(), S.api.empresas()]);
   S.usuarios = usuarios; S.tarefas = tarefas; S.notifs = notifs; S.empresas = empresas;
   S.sitfis = await S.api.sitfis().catch(() => []);
