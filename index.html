@@ -203,6 +203,11 @@
   .chat-envio{display:flex;gap:10px;padding:12px 14px;border-top:1px solid var(--linha);align-items:flex-end}
   .chat-envio textarea{resize:none;min-height:44px;max-height:140px;line-height:1.4}
   .chat-envio .btn{height:44px}
+  .chat-vazio{align-items:center;justify-content:center;gap:6px;background:var(--marinho-cl2);text-align:center;padding:20px}
+  .chat-vazio img{width:84px;opacity:.35;margin-bottom:8px}
+  .chat-vazio b{font-size:18px;color:var(--marinho)}
+  .chat-vazio span{color:var(--suave)}
+  .chat-vazio small{color:var(--suave);margin-top:10px;font-size:12.5px}
   .chat-conv{position:relative}
   .chat-conv.arrastando::after{content:"Solte a imagem aqui";position:absolute;inset:8px;border:3px dashed var(--marinho);border-radius:14px;background:rgba(236,235,244,.9);display:grid;place-items:center;font-weight:700;color:var(--marinho);font-size:18px;z-index:5}
   .btn-ic{border:0;background:none;width:40px;height:44px;border-radius:10px;display:grid;place-items:center;color:var(--suave);flex:none}
@@ -733,7 +738,7 @@ function alertar(n){
   if (n.tarefa_id) S.destacar.add(n.tarefa_id);
   tocarSom();
   toast(n.texto, { titulo: TITULO_ALERTA[n.tipo] || 'Aviso', icone: ICONE[n.tipo] || 'bell', tipo: n.tipo==='concluida' ? 'sucesso' : 'info',
-    tempo: document.hasFocus() ? 12000 : 0, aoClicar: () => abrirDestinoNotif(n) });
+    tempo: n.tipo === 'status' ? 10000 : (document.hasFocus() ? 12000 : 0), aoClicar: () => abrirDestinoNotif(n) });
   notificarWindows(TITULO_ALERTA[n.tipo] || 'Agicon Tarefas', n.texto, 'agicon-' + n.id, () => abrirDestinoNotif(n));
   alertaForte(TITULO_ALERTA[n.tipo] || 'Novo aviso');
   atualizarSino(true);
@@ -1100,6 +1105,9 @@ function conteudoAba(){
       return `<button class="cv ${S.conversa===c?'ativa':''}" data-acao="abrir-conversa" data-id="${c}">${icone}<span class="cv-t"><b>${esc(nome)}</b><small>${u ? esc((u.de===S.perfil.id ? 'Você: ' : (c==='geral' ? nomeDe(u.de) + ': ' : '')) + (u.apagada ? 'Mensagem apagada' : (u.texto || 'Imagem'))) : esc(sub)}</small></span>${n ? `<span class="n n-chat">${n}</span>` : ''}</button>`; };
     const lista = item('geral', `<span class="avatar" style="background:var(--marinho);width:36px;height:36px">${ic('equipe')}</span>`, 'Geral · toda a equipe', 'Recados para todos')
       + outros.map(u => item(convDM(u.id, S.perfil.id), avatarOn(u, 36), u.nome, statusDe(u))).join('');
+    if (!S.conversa) return `<div class="chat">
+      <div class="chat-lista">${lista}</div>
+      <div class="chat-conv chat-vazio"><img src="${LOGO_SIMB}" alt=""><b>Chat da equipe Agicon</b><span>Escolha uma conversa à esquerda.</span><small>Dica: com uma conversa aberta, aperte Esc para fechar.</small></div></div>`;
     const out = outroDe(S.conversa) ? pessoa(outroDe(S.conversa)) : null;
     const titulo = out ? `${avatarOn(out, 34)}<div><b>${esc(out.nome)}</b><div class="sub">${statusDe(out)}</div></div>`
       : `<span class="avatar" style="background:var(--marinho);width:34px;height:34px">${ic('equipe')}</span><div><b>Geral · toda a equipe</b><div class="sub">${[...S.online].filter(id => pessoa(id)?.ativo).length} pessoa(s) online</div></div>`;
@@ -1684,7 +1692,17 @@ document.addEventListener('click', async e => {
     }
   } catch(err){ toast(err.message, { tipo:'erro', icone:'alerta' }); }
 });
-document.addEventListener('keydown', e => { if (e.key === 'Escape'){ if (document.getElementById('confirma').innerHTML) return; if (!modal.querySelector('form')) fecharModal(); if (S.sinoAberto){ S.sinoAberto=false; renderPainelNotif(); } } });
+document.addEventListener('keydown', e => {
+  if (e.key !== 'Escape') return;
+  if (document.getElementById('confirma').innerHTML) return;
+  if (modal.innerHTML){ if (!modal.querySelector('form')) fecharModal(); return; }
+  if (S.sinoAberto){ S.sinoAberto = false; renderPainelNotif(); return; }
+  if (S.aba === 'chat' && S.conversa){
+    if (document.querySelector('.chat-pop.aberto')){ renderTudo(true); return; }   // fecha só a lista de emojis
+    S.conversa = null; S.anexo = null; S.editandoMsg = null; S.mencoesPend = new Set();
+    renderTudo();
+  }
+});
 
 /* ============================== início ============================== */
 async function entrouComo(user){
