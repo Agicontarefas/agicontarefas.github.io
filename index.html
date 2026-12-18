@@ -294,6 +294,17 @@
   .gob-pags{display:flex;justify-content:center;align-items:center;gap:6px;margin-top:14px;color:var(--suave);font-size:14px}
   .gob-pags>span:first-child{margin-right:10px}
   .gob-pags .pg{border:0;background:none;min-width:36px;height:36px;border-radius:50%;font:inherit;color:var(--suave);cursor:pointer}
+  .gob-tab .vl{white-space:nowrap;color:var(--vermelho)}
+  .deb-total{display:flex;justify-content:space-between;align-items:center;background:var(--vermelho-cl);border-radius:12px;padding:12px 16px;color:#8f2424}
+  .deb-total b{font-size:20px}
+  .deb-box{max-height:340px;overflow:auto;border:1px solid var(--linha);border-radius:12px;margin-top:10px;padding:4px 10px 10px}
+  .deb-sec{display:flex;gap:10px;align-items:baseline;margin:12px 0 6px;color:var(--marinho);font-size:13.5px}
+  .deb-sec span{font-size:12px;color:var(--suave)}.deb-sec.susp b{color:var(--suave)}
+  table.deb{width:100%;border-collapse:collapse;font-size:12.5px}
+  table.deb th{text-align:left;background:var(--prata-cl);padding:6px 8px;font-weight:700;color:var(--marinho);white-space:nowrap}
+  table.deb td{padding:5px 8px;border-bottom:1px solid var(--linha);white-space:nowrap}
+  table.deb .n{text-align:right}table.deb .st{font-size:11.5px;color:var(--suave)}
+  table.deb tfoot td{border:0;padding-top:7px;text-align:right;color:var(--marinho)}
   .msg-cli{border:1px solid var(--linha);border-radius:14px;padding:14px;margin-top:14px;background:#f6fbf7}
   .msg-cli .mc-top{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;margin-bottom:10px}
   .msg-cli h4{display:flex;align-items:center;gap:6px}
@@ -593,7 +604,7 @@ function apiSupabase(){
 /* ================= conexão: modo demonstração (local) ================= */
 const EMPRESAS_DEMO = [{"codigo": 23, "nome": "MERCEARIA EXEMPLO LTDA", "apelido": "MERCEARIA EXEMPLO", "cnpj": null, "ativo": true}, {"codigo": 21, "nome": "LABORATORIO EXEMPLO LTDA", "apelido": "LABORATORIO EXEMPLO", "cnpj": null, "ativo": true}, {"codigo": 141, "nome": "MOVEIS EXEMPLO LTDA", "apelido": "MOVEIS EXEMPLO", "cnpj": null, "ativo": true}, {"codigo": 11, "nome": "TELECOM EXEMPLO LTDA", "apelido": "TELECOM EXEMPLO", "cnpj": null, "ativo": true}, {"codigo": 33, "nome": "FARMACIA EXEMPLO LTDA", "apelido": "FARMACIA EXEMPLO", "cnpj": null, "ativo": true}, {"codigo": 27, "nome": "DISTRIBUIDORA EXEMPLO LTDA", "apelido": "DISTRIBUIDORA EXEMPLO", "cnpj": null, "ativo": false}];
 function apiDemo(){
-  const KEY = 'agicon-tarefas-demo-v5';
+  const KEY = 'agicon-tarefas-demo-v6';
   const ler = () => { try { return JSON.parse(localStorage.getItem(KEY) || 'null'); } catch(e){ return null; } };
   const gravar = () => { try { localStorage.setItem(KEY, JSON.stringify(db)); } catch(e){} };
   const clone = o => JSON.parse(JSON.stringify(o));
@@ -619,6 +630,12 @@ function apiDemo(){
       SF(5, '55555555000191', 'Regular', {}, [], 'Primeira consulta'),
       SF(null, '66666666000191', 'Erro na consulta', {}, [], '', { nome:'CLIENTE SEM PROCURACAO EXEMPLO LTDA', erro:'Contribuinte sem procuração para a AGICON no e-CAC.' })
     ];
+    d.sitfis[0].debitos = [
+      { secao:'Pendência - Débito (SIEF)', tipo:'debito', suspenso:false, receita:'8109-02 - PIS', pa:'08/2026', vencimento:'25/09/2026', original:69.64, saldo:69.64, multa:7.35, juros:0.69, total:77.68, situacao:'DEVEDOR' },
+      { secao:'Pendência - Débito (SIEF)', tipo:'debito', suspenso:false, receita:'2172-01 - COFINS', pa:'08/2026', vencimento:'25/09/2026', original:321.44, saldo:321.44, multa:33.94, juros:3.21, total:358.59, situacao:'DEVEDOR' },
+      { secao:'Pendência - Débito (SIEF)', tipo:'debito', suspenso:false, receita:'2089-01 - IRPJ', pa:'2º TRIM/2026', vencimento:'31/07/2026', original:866.53, saldo:866.53, multa:173.30, juros:27.46, total:1067.29, situacao:'DEVEDOR' },
+      { secao:'Pendência - Inscrição (SIDA)', tipo:'inscricao', suspenso:false, receita:'4133-CONTR. SEGURADOS', inscricao:'11.4.24.125774-00', vencimento:'26/08/2024', situacao:'ATIVA AJUIZADA', total:0 }];
+    d.sitfis[0].valor_total = 1503.56;
     d.sitfisHist = d.sitfis.filter(x => !x.situacao.startsWith('Erro')).flatMap(x => [
       { documento:x.documento, situacao:x.situacao, pendencias:x.pendencias, mudanca:x.mudanca, consultado_em:dia10 },
       { documento:x.documento, situacao: x.documento === '33333333000191' ? 'Irregular' : x.situacao, pendencias: x.documento === '11111111000191' ? { 'Débito (SIEF)':1 } : x.pendencias, mudanca:'', consultado_em:dia25 }]);
@@ -1635,7 +1652,7 @@ function conteudoSituacao(){
   else if (S.sitCat) lista = lista.filter(x => (x.categorias || []).includes(S.sitCat));
   if (q) lista = lista.filter(x => semAcento([nomeSit(x), x.nome, x.documento, fmtDoc(x.documento), Object.keys(x.pendencias||{}).join(' ')].join(' ')).includes(q));
   const ord = S.sitOrd || { c:'status', d:1 };
-  const chave = { ni: x => x.documento, nome: x => nomeSit(x), data: x => x.consultado_em || '', status: x => String(SIT_ORDEM[x.situacao] ?? 9) + nomeSit(x) };
+  const chave = { ni: x => x.documento, nome: x => nomeSit(x), data: x => x.consultado_em || '', status: x => String(SIT_ORDEM[x.situacao] ?? 9) + nomeSit(x), valor: x => String(Math.round(Number(x.valor_total || 0) * 100)).padStart(14, '0') };
   lista.sort((a, b) => chave[ord.c](a).localeCompare(chave[ord.c](b)) * ord.d);
   const POR = 20, pags = Math.max(1, Math.ceil(lista.length / POR));
   S.sitPag = Math.min(Math.max(1, S.sitPag || 1), pags);
@@ -1652,6 +1669,7 @@ function conteudoSituacao(){
         <div class="tags">${(x.categorias||[]).map(c => `<span class="gob-tag">${esc(c)}</span>`).join('')}
           ${novo ? '<span class="gob-tag novo">● Pendência nova</span>' : ''}${resolv ? '<span class="gob-tag ok">Resolvido</span>' : ''}
           ${x.erro ? `<span class="gob-err" title="${esc(x.erro)}">${esc(x.erro.slice(0, 80))}</span>` : ''}</div></td>
+      <td class="vl">${Number(x.valor_total) ? `<b>${BRL(x.valor_total)}</b>` : (inscricoesAbertas(x).length ? '<span class="gob-err">só Dívida Ativa</span>' : '—')}${inscricoesAbertas(x).length && Number(x.valor_total) ? `<div class="gob-err">+ ${inscricoesAbertas(x).length} inscr. Dívida Ativa</div>` : ''}</td>
       <td class="dt">${d ? d.toLocaleDateString('pt-BR') + ' ' + d.toLocaleTimeString('pt-BR', { hour:'2-digit', minute:'2-digit' }) : '—'}</td>
       <td><span class="gob-st ${SIT_CLASSE(x.situacao)}">${ic(stIcone(x.situacao))}${esc(x.situacao)}</span></td>
       <td class="acoes">
@@ -1662,7 +1680,7 @@ function conteudoSituacao(){
       </td></tr>`; }).join('');
   const pg = (rot, n, dis, sel=false) => `<button class="pg ${sel?'sel':''}" data-acao="sit-pag" data-id="${n}" ${dis?'disabled':''}>${rot}</button>`;
   const numeros = Array.from({ length: pags }, (_, k) => k + 1).filter(n => Math.abs(n - S.sitPag) <= 2 || n === 1 || n === pags);
-  return `<div class="gob-topo"><span class="nota">Última consulta: <b>${dataBR(todos.map(x => x.consultado_em).filter(Boolean).sort().pop())}</b> · o robô consulta nos dias 10 e 25</span>
+  return `<div class="gob-topo"><span class="nota">Última consulta: <b>${dataBR(todos.map(x => x.consultado_em).filter(Boolean).sort().pop())}</b> · o robô consulta nos dias 10 e 25${todos.some(x => Number(x.valor_total)) ? ` · Total em aberto da carteira: <b>${BRL(todos.reduce((a, x) => a + Number(x.valor_total || 0), 0))}</b>` : ''}</span>
       <button class="btn" data-acao="sit-exportar">${ic('baixar')}Exportar</button></div>
     <div class="gob-cards">
       ${card('Regular','Regular','ok','verde')}
@@ -1678,8 +1696,8 @@ function conteudoSituacao(){
       </div>
       <div class="gob-busca">${barraFiltros().replace('Buscar tarefa, cliente ou pessoa', 'Buscar empresa, CNPJ ou pendência')}</div>
       <div class="scroll"><table class="gob-tab">
-        <thead><tr>${th('ni','NI')}${th('nome','Nome')}${th('data','Data Consulta')}${th('status','Status')}<th>Ações</th></tr></thead>
-        <tbody>${linhas || `<tr><td colspan="5" class="nada">Nenhuma empresa com esse filtro.</td></tr>`}</tbody></table></div>
+        <thead><tr>${th('ni','NI')}${th('nome','Nome')}${th('valor','Em aberto')}${th('data','Data Consulta')}${th('status','Status')}<th>Ações</th></tr></thead>
+        <tbody>${linhas || `<tr><td colspan="6" class="nada">Nenhuma empresa com esse filtro.</td></tr>`}</tbody></table></div>
       <div class="gob-pags"><span>${lista.length} registro(s)</span>
         ${pg('«', 1, S.sitPag === 1)}${pg('‹', S.sitPag - 1, S.sitPag === 1)}
         ${numeros.map((n, k) => (k && n - numeros[k-1] > 1 ? '<span>…</span>' : '') + pg(n, n, false, n === S.sitPag)).join('')}
@@ -1695,17 +1713,58 @@ const EXPLICA_CAT = {
   'Processo Fiscal': 'processo fiscal em andamento',
   'Arrolamento de Bens': 'bens arrolados pela Receita Federal'
 };
+const BRL = v => Number(v || 0).toLocaleString('pt-BR', { style:'currency', currency:'BRL' });
+const limpaTit = t => String(t || '').replace(/\s*_{2,}.*$/, '').trim();
+const catDe = t => { t = semAcento(t); return /arrolamento/.test(t) ? 'Arrolamento de Bens' : /omiss/.test(t) ? 'Omissão de Declaração' : /sida|divida|inscri/.test(t) ? 'Dívida Ativa'
+  : /parcel/.test(t) ? 'Parcelamento' : /processo/.test(t) ? 'Processo Fiscal' : 'Débito/Pendência'; };
+const debitosAbertos = x => (x.debitos || []).filter(d => d.tipo === 'debito' && !d.suspenso);
+const inscricoesAbertas = x => (x.debitos || []).filter(d => d.tipo === 'inscricao' && !d.suspenso);
+function resumoPorReceita(x){
+  const m = new Map();
+  for (const d of debitosAbertos(x)){ const k = String(d.receita).replace(/^\d{4}-\d{2}\s*-\s*/, ''); const r = m.get(k) || { receita:k, qtd:0, total:0 }; r.qtd++; r.total += Number(d.total || 0); m.set(k, r); }
+  return [...m.values()].sort((a, b) => b.total - a.total);
+}
 const temPendencia = x => x && (x.situacao === 'Irregular' || qtdPend(x) > 0);
 function nomeCliente(x){ const e = x.empresa_id && empresa(x.empresa_id); return (e && e.nome) || x.nome || fmtDoc(x.documento); }
 function mensagemCliente(x, tom='whats'){
   const nome = nomeCliente(x), doc = fmtDoc(x.documento), data = dataBR(x.consultado_em);
-  const pend = Object.entries(x.pendencias || {});
-  const itens = pend.length ? pend.map(([t, q]) => `${t}${Number(q) > 1 ? ' (' + q + ')' : ''}`) : (x.categorias || []).map(c => EXPLICA_CAT[c] || c);
-  const cats = (x.categorias || []).map(c => EXPLICA_CAT[c]).filter(Boolean);
-  if (tom === 'curta') return `Olá! Na consulta de ${data}, a ${nome} (CNPJ ${doc}) apresentou pendências na Receita Federal: ${itens.join('; ')}. Precisamos regularizar para evitar juros, multas e bloqueio da certidão negativa. Podemos conversar?\n\nAgicon Assessoria Contábil`;
-  if (tom === 'formal') return `Prezado(a) cliente,\n\nInformamos que, em consulta à Situação Fiscal junto à Receita Federal realizada em ${data}, foram identificadas pendências em nome da empresa ${nome}, inscrita no CNPJ ${doc}:\n\n${itens.map(i => '• ' + i).join('\n')}\n${cats.length ? '\nTrata-se de ' + cats.join('; ') + '.\n' : ''}\nA manutenção dessas pendências pode acarretar a incidência de juros e multas, o impedimento de emissão da Certidão Negativa de Débitos (CND) e, para optantes do Simples Nacional, o risco de exclusão do regime.\n\nColocamo-nos à disposição para orientar sobre a regularização (pagamento, parcelamento ou envio das declarações pendentes).\n\nAtenciosamente,\nAgicon Assessoria Contábil`;
-  return `Olá! Tudo bem? 😊\n\nFizemos a consulta da *Situação Fiscal* da *${nome}* (CNPJ ${doc}) na Receita Federal em ${data} e encontramos as seguintes pendências:\n\n${itens.map(i => '⚠️ ' + i).join('\n')}\n\nÉ importante regularizar o quanto antes para evitar juros e multas, e para não ter problema com a certidão negativa (CND)${cats.includes(EXPLICA_CAT['Omissão de Declaração']) ? ' e com o Simples Nacional' : ''}.\n\nPodemos conversar sobre a melhor forma de resolver (pagamento, parcelamento ou entrega das declarações)? Estamos à disposição! 🤝\n\n*Agicon Assessoria Contábil*`;
+  const pend = Object.entries(x.pendencias || {}).map(([t, q]) => [limpaTit(t), q]);
+  const rec = resumoPorReceita(x), insc = inscricoesAbertas(x), total = Number(x.valor_total || 0);
+  const itens = [];
+  if (rec.length) rec.forEach(r => itens.push(`${r.receita}: ${BRL(r.total)}${r.qtd > 1 ? ' (' + r.qtd + ' competências)' : ''}`));
+  else pend.filter(([t]) => !/sida|divida|inscri/i.test(semAcento(t))).forEach(([t, q]) => itens.push(`${t}${Number(q) > 1 ? ' (' + q + ')' : ''}`));
+  if (insc.length) itens.push(`${insc.length} inscrição(ões) em Dívida Ativa da União (PGFN)`);
+  else pend.filter(([t]) => /sida|divida|inscri/i.test(semAcento(t))).forEach(([t]) => itens.push(t));
+  if (!itens.length) (x.categorias || []).forEach(c => itens.push(EXPLICA_CAT[c] || c));
+  const linhaTotal = total ? `Valor total em aberto na Receita Federal (atualizado até ${data}): ${BRL(total)}` : '';
+  const obsInsc = insc.length ? 'Os valores das inscrições em Dívida Ativa não constam no relatório da Receita e são consultados no portal Regularize (PGFN).' : '';
+  const temOmissao = (x.categorias || []).includes('Omissão de Declaração');
+  if (tom === 'curta') return `Olá! Na consulta de ${data}, a ${nome} (CNPJ ${doc}) apresentou pendências na Receita Federal: ${itens.join('; ')}.${total ? ' Total em aberto: ' + BRL(total) + '.' : ''} Precisamos regularizar para evitar mais juros, multas e bloqueio da certidão negativa. Podemos conversar?\n\nAgicon Assessoria Contábil`;
+  if (tom === 'formal') return `Prezado(a) cliente,\n\nInformamos que, em consulta à Situação Fiscal junto à Receita Federal realizada em ${data}, foram identificadas pendências em nome da empresa ${nome}, inscrita no CNPJ ${doc}:\n\n${itens.map(i => '• ' + i).join('\n')}\n${linhaTotal ? '\n' + linhaTotal + ' (valores com multa e juros).\n' : ''}${obsInsc ? '\n' + obsInsc + '\n' : ''}\nA manutenção dessas pendências acarreta a incidência contínua de juros e multas, o impedimento de emissão da Certidão Negativa de Débitos (CND)${temOmissao ? ' e, para optantes do Simples Nacional, o risco de exclusão do regime' : ''}.\n\nColocamo-nos à disposição para orientar sobre a regularização (pagamento, parcelamento ou envio das declarações pendentes).\n\nAtenciosamente,\nAgicon Assessoria Contábil`;
+  return `Olá! Tudo bem? 😊\n\nFizemos a consulta da *Situação Fiscal* da *${nome}* (CNPJ ${doc}) na Receita Federal em ${data} e encontramos as seguintes pendências:\n\n${itens.map(i => '⚠️ ' + i).join('\n')}\n${total ? '\n💰 *Total em aberto: ' + BRL(total) + '* (já com multa e juros)\n' : ''}${obsInsc ? '\nℹ️ ' + obsInsc + '\n' : ''}\nÉ importante regularizar o quanto antes para evitar que os juros e multas continuem aumentando e para não ter problema com a certidão negativa (CND)${temOmissao ? ' e com o Simples Nacional' : ''}.\n\nPodemos conversar sobre a melhor forma de resolver (pagamento, parcelamento ou entrega das declarações)? Estamos à disposição! 🤝\n\n*Agicon Assessoria Contábil*`;
 }
+function tabelaDebitos(x){
+  const lista = x.debitos || []; if (!lista.length) return '';
+  const secoes = [...new Set(lista.map(d => d.secao))];
+  const blocos = secoes.map(sec => {
+    const its = lista.filter(d => d.secao === sec), susp = its.some(d => d.suspenso), tipo = its[0].tipo;
+    const tit = `<div class="deb-sec ${susp ? 'susp' : ''}"><b>${esc(sec || 'Débitos')}</b>${susp ? '<span>exigibilidade suspensa — não entra no total</span>' : ''}</div>`;
+    if (tipo === 'debito'){
+      const sub = its.reduce((a, d) => a + Number(d.total || 0), 0);
+      return tit + `<div class="scroll"><table class="deb"><thead><tr><th>Receita</th><th>PA</th><th>Vencimento</th><th class="n">Original</th><th class="n">Multa</th><th class="n">Juros</th><th class="n">Total</th><th>Situação</th></tr></thead><tbody>
+        ${its.map(d => `<tr><td>${esc(d.receita)}</td><td>${esc(d.pa)}</td><td>${esc(d.vencimento)}</td><td class="n">${BRL(d.original)}</td><td class="n">${BRL(d.multa)}</td><td class="n">${BRL(d.juros)}</td><td class="n"><b>${BRL(d.total)}</b></td><td class="st">${esc(d.situacao)}</td></tr>`).join('')}
+        </tbody><tfoot><tr><td colspan="6">Subtotal (${its.length})</td><td class="n"><b>${BRL(sub)}</b></td><td></td></tr></tfoot></table></div>`;
+    }
+    return tit + `<div class="scroll"><table class="deb"><thead><tr><th>${tipo === 'parcelamento' ? 'Conta' : 'Inscrição'}</th><th>${tipo === 'parcelamento' ? 'Descrição' : 'Receita'}</th><th>${tipo === 'parcelamento' ? '' : 'Inscrito em'}</th><th>Situação</th></tr></thead><tbody>
+      ${its.map(d => `<tr><td>${esc(d.inscricao || '')}</td><td>${esc(d.receita)}</td><td>${esc(d.vencimento)}</td><td class="st">${esc(d.situacao)}</td></tr>`).join('')}</tbody></table></div>`;
+  }).join('');
+  const insc = inscricoesAbertas(x).length;
+  return `<h4 class="hist-t">Débitos encontrados no relatório</h4>
+    ${Number(x.valor_total) ? `<div class="deb-total"><span>Total em aberto na Receita Federal (com multa e juros)</span><b>${BRL(x.valor_total)}</b></div>` : ''}
+    ${insc ? `<p class="nota" style="margin:6px 0 0">${insc} inscrição(ões) em Dívida Ativa: o relatório da Receita não traz os valores — consulte no Regularize (PGFN).</p>` : ''}
+    <div class="deb-box">${blocos}</div>`;
+}
+
 function blocoMensagem(x){
   if (!temPendencia(x)) return '';
   const tom = S.sitTom || 'whats';
@@ -1720,9 +1779,9 @@ function blocoMensagem(x){
 }
 
 function exportarSituacao(){
-  const linhas = [['CNPJ/CPF','Empresa','Situação','Pendências','Categorias','Mudança','Erro','Data da consulta','PDF']];
-  for (const x of S.sitfis) linhas.push([fmtDoc(x.documento), nomeSit(x), x.situacao,
-    Object.entries(x.pendencias||{}).map(([t,q]) => t + (Number(q) > 1 ? ' (x' + q + ')' : '')).join('; '),
+  const linhas = [['CNPJ/CPF','Empresa','Situação','Total em aberto (R$)','Inscrições Dívida Ativa','Pendências','Categorias','Mudança','Erro','Data da consulta','PDF']];
+  for (const x of S.sitfis) linhas.push([fmtDoc(x.documento), nomeSit(x), x.situacao, Number(x.valor_total || 0).toLocaleString('pt-BR', { minimumFractionDigits:2 }), inscricoesAbertas(x).length,
+    Object.entries(x.pendencias||{}).map(([t,q]) => limpaTit(t) + (Number(q) > 1 ? ' (x' + q + ')' : '')).join('; '),
     (x.categorias||[]).join('; '), x.mudanca || '', x.erro || '', x.consultado_em ? new Date(x.consultado_em).toLocaleString('pt-BR') : '', x.pdf || '']);
   const csv = '\ufeff' + linhas.map(l => l.map(v => '"' + String(v).replace(/"/g, '""') + '"').join(';')).join('\r\n');
   const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([csv], { type:'text/csv;charset=utf-8' }));
@@ -1741,15 +1800,16 @@ async function abrirSituacao(doc){
     <div class="conteudo">
       <div class="info">
         <div><span>Consultado em</span><b>${x.consultado_em ? new Date(x.consultado_em).toLocaleString('pt-BR', { day:'2-digit', month:'2-digit', year:'numeric', hour:'2-digit', minute:'2-digit' }) : '—'}</b></div>
-        <div><span>Pendências</span><b>${qtdPend(x)}</b></div>
+        <div><span>Total em aberto</span><b style="color:${Number(x.valor_total) ? 'var(--vermelho)' : 'inherit'}">${Number(x.valor_total) ? BRL(x.valor_total) : '—'}</b></div>
         <div><span>Mudança desde a última</span><b>${esc(x.mudanca || '—')}</b></div>
       </div>
       ${x.erro ? `<div class="msg erro">${esc(x.erro)}</div>` : ''}
       ${x.obs ? `<div class="desc">${esc(x.obs)}</div>` : ''}
       ${!e ? `<div class="msg" style="background:var(--laranja-cl);color:#8a5a00">Esta empresa não foi encontrada no cadastro. Confira o nome ou o CNPJ na aba Empresas.</div>` : ''}
       <h4 class="hist-t" style="margin-top:4px">Pendências</h4>
-      ${pend.length ? `<div class="pend-lista">${pend.map(([t, q]) => `<div class="pend"><span class="cat-tag">${esc(CATS_SIT.find(c => semAcento(t).includes(semAcento(c.split(' ')[0]))) || 'Pendência')}</span><b>${esc(t)}</b>${Number(q) > 1 ? `<span class="q">× ${q}</span>` : ''}</div>`).join('')}</div>`
+      ${pend.length ? `<div class="pend-lista">${pend.map(([t, q]) => `<div class="pend"><span class="cat-tag">${esc(catDe(t))}</span><b>${esc(limpaTit(t))}</b>${Number(q) > 1 ? `<span class="q">× ${q}</span>` : ''}</div>`).join('')}</div>`
         : `<p class="nota">${x.situacao === 'Regular' ? 'Nenhuma pendência encontrada no relatório.' : x.situacao === 'Regularizado' ? 'Sem pendências em aberto; há débitos com exigibilidade suspensa (ex.: parcelamento em dia).' : 'Sem pendências listadas.'}</p>`}
+      ${tabelaDebitos(x)}
       ${blocoMensagem(x)}
       ${x.pdf ? `<div class="pdf-linha">${ic('clipe')}<span>Relatório completo (PDF) na pasta do cliente:<br><code>${esc(x.pdf)}</code></span><button class="btn peq" data-acao="copiar-pdf" data-id="${esc(x.documento)}">Copiar caminho</button></div>` : ''}
       <h4 class="hist-t">Histórico de consultas</h4>
@@ -1908,7 +1968,7 @@ document.addEventListener('click', async e => {
       case 'sit-cat': S.sitCat = S.sitCat === id ? '' : id; S.sitPag = 1; renderTudo(); break;
       case 'sit-limpar': S.sitFiltro = ''; S.sitCat = ''; S.busca = ''; S.sitPag = 1; renderTudo(); break;
       case 'sit-pag': S.sitPag = Number(id); renderTudo(); break;
-      case 'sit-ord': { const o = S.sitOrd || { c:'status', d:1 }; S.sitOrd = o.c === id ? { c:id, d:-o.d } : { c:id, d: id === 'data' ? -1 : 1 }; renderTudo(); break; }
+      case 'sit-ord': { const o = S.sitOrd || { c:'status', d:1 }; S.sitOrd = o.c === id ? { c:id, d:-o.d } : { c:id, d: (id === 'data' || id === 'valor') ? -1 : 1 }; renderTudo(); break; }
       case 'sit-exportar': exportarSituacao(); break;
       case 'sit-abrir': await abrirSituacao(id); break;
       case 'sit-msg': await abrirSituacao(id); document.getElementById('msg-cliente')?.scrollIntoView({ behavior:'smooth', block:'center' }); break;
@@ -1917,10 +1977,10 @@ document.addEventListener('click', async e => {
       case 'copiar-msg': { const t = document.getElementById('msg-texto')?.value || ''; try { await navigator.clipboard.writeText(t); toast('Mensagem copiada. É só colar no WhatsApp ou no e-mail do cliente (Ctrl+V).', { tipo:'sucesso', icone:'ok', tempo:5000 }); } catch(e){ document.getElementById('msg-texto')?.select(); toast('Selecionei o texto: use Ctrl+C para copiar.', { tipo:'info', icone:'msg' }); } break; }
       case 'copiar-pdf': { const x = S.sitfis.find(y => y.documento === id); try { await navigator.clipboard.writeText(x.pdf); toast('Caminho copiado. Cole no Explorador de Arquivos (Ctrl+V) para abrir o PDF.', { tipo:'sucesso', icone:'ok', tempo:5000 }); } catch(e){ toast('Não consegui copiar. Selecione o caminho e use Ctrl+C.', { tipo:'erro', icone:'alerta' }); } break; }
       case 'sit-tarefa': { const x = S.sitfis.find(y => y.documento === id); if (!x) break;
-        const pend = Object.entries(x.pendencias || {}).map(([t,q]) => `• ${t}${Number(q) > 1 ? ' (×' + q + ')' : ''}`).join('\n');
+        const pend = Object.entries(x.pendencias || {}).map(([t,q]) => `• ${limpaTit(t)}${Number(q) > 1 ? ' (×' + q + ')' : ''}`).join('\n');
         abrirFormulario(null, { empresa_id: x.empresa_id, prioridade: x.situacao === 'Irregular' ? 'alta' : 'normal',
           titulo: 'Regularizar situação fiscal' + (x.empresa_id ? '' : ' - ' + (x.nome || fmtDoc(x.documento))),
-          descricao: `Situação fiscal (consulta de ${dataBR(x.consultado_em)}): ${x.situacao}\n${pend || x.erro || ''}${x.pdf ? '\n\nPDF: ' + x.pdf : ''}` }); break; }
+          descricao: `Situação fiscal (consulta de ${dataBR(x.consultado_em)}): ${x.situacao}${Number(x.valor_total) ? ' – total em aberto ' + BRL(x.valor_total) : ''}\n${pend || x.erro || ''}${x.pdf ? '\n\nPDF: ' + x.pdf : ''}` }); break; }
       case 'abrir': await abrirTarefa(numId); break;
       case 'fechar': await fecharModal(); break;
       case 'status': await mudarStatus(numId, el.dataset.st); break;
