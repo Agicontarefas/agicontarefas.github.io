@@ -1842,8 +1842,8 @@ document.addEventListener('visibilitychange', () => { if (!document.hidden && S.
 
 
 /* -------------------------- situação fiscal -------------------------- */
-const SIT_ORDEM = { 'Irregular':0, 'Regularizado':1, 'Verificar PDF':2, 'Erro na consulta':3, 'Regular':4 };
-const SIT_CLASSE = s => s === 'Regular' ? 'st-concluida' : s === 'Regularizado' ? 'pr-alta' : s === 'Irregular' ? 'pr-urgente' : 'st-cancelada';
+const SIT_ORDEM = { 'Irregular':0, 'Regularizado':1, 'Verificar PDF':2, 'Erro na consulta':3, 'Aguardando 1ª consulta':4, 'Regular':5 };
+const SIT_CLASSE = s => s === 'Aguardando 1ª consulta' ? 'st-nova' : s === 'Regular' ? 'st-concluida' : s === 'Regularizado' ? 'pr-alta' : s === 'Irregular' ? 'pr-urgente' : 'st-cancelada';
 const CATS_SIT = ['Arrolamento de Bens','Débito/Pendência','Dívida Ativa','Omissão de Declaração','Parcelamento','Processo Fiscal'];
 const fmtDoc = d => { d = String(d||'').replace(/\D/g,''); return d.length === 14 ? d.replace(/^(\d{2})(\d{3})(\d{3})(\d{4})(\d{2})$/, '$1.$2.$3/$4-$5') : d.length === 11 ? d.replace(/^(\d{3})(\d{3})(\d{3})(\d{2})$/, '$1.$2.$3-$4') : d; };
 const nomeSit = x => { const e = x.empresa_id && empresa(x.empresa_id); return e ? rotuloEmp(e) : (x.nome || fmtDoc(x.documento)); };
@@ -1899,16 +1899,22 @@ function abrirNovaConsulta(){
 
 
 function conteudoSituacao(){
-  const todos = S.sitfis;
+  // empresas marcadas para consulta que ainda não têm resultado aparecem como "Aguardando 1ª consulta"
+  const jaTem = new Set(S.sitfis.map(x => x.documento));
+  const aguardando = S.empresas.filter(e => e.ativo && e.consulta_sitfis && [11, 14].includes(String(e.cnpj || '').replace(/\D/g, '').length) && !jaTem.has(String(e.cnpj).replace(/\D/g, '')))
+    .map(e => ({ documento:String(e.cnpj).replace(/\D/g, ''), empresa_id:e.id, nome:e.nome, situacao:'Aguardando 1ª consulta', aguardando:true, pendencias:{}, categorias:[] }));
+  const todos = [...S.sitfis, ...aguardando];
   if (!todos.length) return vazio(`Ainda não há consultas de situação fiscal.<br><small>O robô do SITFIS roda no PC do escritório nos dias 10 e 25 e envia o resultado para cá automaticamente.</small>`);
-  const grupo = x => ['Regular','Regularizado','Irregular'].includes(x.situacao) ? x.situacao : 'outros';
+  const grupo = x => x.aguardando ? 'aguardando' : (['Regular','Regularizado','Irregular'].includes(x.situacao) ? x.situacao : 'outros');
   const cont = k => todos.filter(x => grupo(x) === k).length;
-  const pct = k => todos.length ? Math.round(cont(k) * 100 / todos.length) : 0;
+  const consultadas = todos.filter(x => !x.aguardando).length;
+  const pct = k => consultadas ? Math.round(cont(k) * 100 / consultadas) : 0;
   const card = (k, rotulo, icone, cls) => `<button class="gob-card ${cls} ${S.sitFiltro===k?'sel':''}" data-acao="sit-filtro" data-id="${k}" title="Filtrar">
       <span class="gi">${ic(icone)}</span><span class="gv"><b>${cont(k)}</b>${pct(k) ? `<em>${pct(k)}%</em>` : ''}<small>${rotulo}</small></span></button>`;
   const q = semAcento(S.busca.trim());
   let lista = todos.filter(x => !S.sitFiltro || grupo(x) === S.sitFiltro);
   if (S.sitCat === '__erro') lista = lista.filter(x => grupo(x) === 'outros');
+  else if (S.sitCat === '__aguardando') lista = lista.filter(x => x.aguardando);
   else if (S.sitCat) lista = lista.filter(x => (x.categorias || []).includes(S.sitCat));
   if (q) lista = lista.filter(x => semAcento([nomeSit(x), x.nome, x.documento, fmtDoc(x.documento), Object.keys(x.pendencias||{}).join(' ')].join(' ')).includes(q));
   const ord = S.sitOrd || { c:'status', d:1 };
@@ -1919,13 +1925,14 @@ function conteudoSituacao(){
   const pagina = lista.slice((S.sitPag - 1) * POR, S.sitPag * POR);
   const nErro = cont('outros');
   const th = (c, t) => `<th><button class="ord" data-acao="sit-ord" data-id="${c}">${t} <span class="${ord.c===c?'on':''}">${ord.c===c ? (ord.d>0?'↑':'↓') : '↑↓'}</span></button></th>`;
-  const stIcone = s => s === 'Regular' ? 'ok' : s === 'Regularizado' ? 'relogio' : s === 'Irregular' ? 'proibido' : 'alerta';
+  const stIcone = s => s === 'Regular' ? 'ok' : s === 'Regularizado' ? 'relogio' : s === 'Irregular' ? 'proibido' : s === 'Aguardando 1ª consulta' ? 'relogio' : 'alerta';
+  const lnkAbre = x => x.aguardando ? `data-acao="abrir-empresa" data-id="${x.empresa_id}" title="Abrir cadastro (ainda não consultada)"` : `data-acao="sit-abrir" data-id="${esc(x.documento)}"`;
   const linhas = pagina.map(x => {
     const novo = /NOVO:/.test(x.mudanca || ''), resolv = /Resolvido:/.test(x.mudanca || '');
     const d = x.consultado_em ? new Date(x.consultado_em) : null;
     return `<tr>
-      <td class="ni"><button class="lnk" data-acao="sit-abrir" data-id="${esc(x.documento)}">${ic('predio')}${fmtDoc(x.documento)}</button></td>
-      <td><button class="lnk nm" data-acao="sit-abrir" data-id="${esc(x.documento)}">${esc(nomeSit(x))}</button>
+      <td class="ni"><button class="lnk" ${lnkAbre(x)}>${ic('predio')}${fmtDoc(x.documento)}</button></td>
+      <td><button class="lnk nm" ${lnkAbre(x)}>${esc(nomeSit(x))}</button>
         <div class="tags">${(x.categorias||[]).map(c => `<span class="gob-tag">${esc(c)}</span>`).join('')}
           ${novo ? '<span class="gob-tag novo">● Pendência nova</span>' : ''}${resolv ? '<span class="gob-tag ok">Resolvido</span>' : ''}
           ${x.erro ? `<span class="gob-err" title="${esc(x.erro)}">${esc(x.erro.slice(0, 80))}</span>` : ''}</div></td>
@@ -1933,10 +1940,10 @@ function conteudoSituacao(){
       <td class="dt">${d ? d.toLocaleDateString('pt-BR') + ' ' + d.toLocaleTimeString('pt-BR', { hour:'2-digit', minute:'2-digit' }) : '—'}</td>
       <td><span class="gob-st ${SIT_CLASSE(x.situacao)}">${ic(stIcone(x.situacao))}${esc(x.situacao)}</span>${chipPedido(pedidoAberto(x.documento))}</td>
       <td class="acoes">
-        <button class="ib" data-acao="sit-abrir" data-id="${esc(x.documento)}" title="Ver detalhes">${ic('seta')}</button>
+        <button class="ib" data-acao="sit-abrir" data-id="${esc(x.documento)}" title="${x.aguardando ? 'Ainda não consultada' : 'Ver detalhes'}" ${x.aguardando ? 'disabled' : ''}>${ic('seta')}</button>
         <button class="ib" data-acao="abrir-pdf" data-id="${esc(x.documento)}" title="${temPdf(x.documento) ? 'Abrir PDF' : 'PDF ainda não enviado pelo robô'}" ${temPdf(x.documento) ? '' : 'disabled'}>${ic('baixar')}</button>
         <button class="ib" data-acao="sit-msg" data-id="${esc(x.documento)}" title="Mensagem para o cliente" ${temPendencia(x) ? '' : 'disabled'}>${ic('msg')}</button>
-        <button class="ib" data-acao="sit-tarefa" data-id="${esc(x.documento)}" title="Criar tarefa">${ic('plus')}</button>
+        <button class="ib" data-acao="sit-tarefa" data-id="${esc(x.documento)}" title="Criar tarefa" ${x.aguardando ? 'disabled' : ''}>${ic('plus')}</button>
         ${souAdmin() ? `<button class="ib" data-acao="sit-consultar" data-id="${esc(x.documento)}" title="${pedidoAberto(x.documento) ? 'Já está na fila de consulta' : 'Consultar agora (tem custo no SERPRO)'}" ${pedidoAberto(x.documento) ? 'disabled' : ''}>${ic('ciclo')}</button>` : ''}
       </td></tr>`; }).join('');
   const pg = (rot, n, dis, sel=false) => `<button class="pg ${sel?'sel':''}" data-acao="sit-pag" data-id="${n}" ${dis?'disabled':''}>${rot}</button>`;
@@ -1959,6 +1966,7 @@ function conteudoSituacao(){
         ${CATS_SIT.map(c => { const n = todos.filter(x => (x.categorias||[]).includes(c)).length;
           return `<button class="gob-chip ${S.sitCat===c?'sel':''}" data-acao="sit-cat" data-id="${esc(c)}">${esc(c)}${n ? ` <b>${n}</b>` : ''}</button>`; }).join('')}
         ${nErro ? `<button class="gob-chip ${S.sitCat==='__erro'?'sel':''}" data-acao="sit-cat" data-id="__erro">Erro na consulta <b>${nErro}</b></button>` : ''}
+        ${cont('aguardando') ? `<button class="gob-chip ${S.sitCat==='__aguardando'?'sel':''}" data-acao="sit-cat" data-id="__aguardando">Aguardando 1ª consulta <b>${cont('aguardando')}</b></button>` : ''}
         ${S.sitCat || S.sitFiltro || S.busca ? `<button class="link" data-acao="sit-limpar">Limpar filtros</button>` : ''}
       </div>
       <div class="gob-busca">${barraFiltros().replace('Buscar tarefa, cliente ou pessoa', 'Buscar empresa, CNPJ ou pendência')}</div>
