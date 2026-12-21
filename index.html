@@ -281,6 +281,10 @@
   .receita-box .rb-l{margin-top:8px;font-size:13.5px}.receita-box .rb-l small{color:var(--suave)}
   .receita-box details summary{cursor:pointer;color:var(--marinho);font-weight:600}
   @media (max-width:900px){.receita-box .rb-grade{grid-template-columns:minmax(0,1fr)}}
+  .ag-cards{display:flex;flex-wrap:wrap;gap:10px;margin-bottom:14px}
+  .ag-card{display:flex;align-items:center;gap:10px;border:2px solid transparent;background:#fff;border-radius:12px;padding:9px 14px 9px 10px;box-shadow:var(--sombra);cursor:pointer;font:inherit;text-align:left}
+  .ag-card b{display:block;font-size:14px;color:var(--marinho)}.ag-card small{display:block;font-size:12px;color:var(--suave)}
+  .ag-card:hover{border-color:var(--linha)}.ag-card.on{border-color:var(--marinho);background:var(--marinho-cl2)}
   .env-cards{display:grid;grid-template-columns:repeat(5,1fr);gap:12px;margin-bottom:14px}
   .env-card{position:relative;display:flex;align-items:center;gap:12px;border:2px solid transparent;background:#fff;border-radius:14px;padding:14px;box-shadow:var(--sombra);cursor:pointer;font:inherit;text-align:left;opacity:.55;transition:opacity .12s,border-color .12s,transform .12s}
   .env-card:hover{opacity:.85;transform:translateY(-1px)}
@@ -1144,7 +1148,7 @@ const agendadaFutura = t => !!(t.agendada_para && t.agendada_para > hoje() && AB
 const ativaHoje = t => ABERTOS.includes(t.status) && !agendadaFutura(t);
 function minhasAbertas(){ return S.tarefas.filter(t => t.responsavel===S.perfil.id && ativaHoje(t)); }
 function enviadasAbertas(){ return S.tarefas.filter(t => t.criado_por===S.perfil.id && t.responsavel!==S.perfil.id && ativaHoje(t)); }
-function minhasAgendadas(){ return S.tarefas.filter(t => agendadaFutura(t) && (t.responsavel===S.perfil.id || t.criado_por===S.perfil.id || souAdmin())); }
+function minhasAgendadas(){ return S.tarefas.filter(t => agendadaFutura(t) && (souAdmin() || t.responsavel===S.perfil.id)); }  // colaborador vê só as dele; administrador vê todas
 const diaSemana = iso => new Date(iso + 'T12:00:00').toLocaleDateString('pt-BR', { weekday:'long', day:'2-digit', month:'2-digit', year:'numeric' });
 function proxDia(tipo){ const d = new Date(); d.setHours(12,0,0,0);
   if (tipo === 'amanha') d.setDate(d.getDate()+1);
@@ -1315,9 +1319,18 @@ function conteudoAba(){
       (blocos || vazio(nenhumFiltro ? 'Clique nos cartões acima para escolher o que mostrar.' : `Nada por aqui${S.busca?' com essa busca':''}. 🎉<br><small>Clique em outro cartão acima para ver mais.</small>`));
   }
   if (S.aba === 'agendadas'){
-    const f = filtrar(minhasAgendadas()).sort((a,b) => a.agendada_para.localeCompare(b.agendada_para) || ordenarPrazo(a,b));
+    const todasAg = minhasAgendadas();
+    let cardsAg = '';
+    if (souAdmin()){
+      const pessoasAg = [...new Set(todasAg.map(t => t.responsavel))].map(pessoa).filter(Boolean).sort((a,b) => a.nome.localeCompare(b.nome));
+      if (S.agPessoa && !pessoasAg.some(u => u.id === S.agPessoa)) S.agPessoa = '';
+      const card = (id, rotulo, av, n) => `<button class="ag-card ${(S.agPessoa||'')===id?'on':''}" data-acao="ag-pessoa" data-id="${id}">${av}<span><b>${esc(rotulo)}</b><small>${n} agendada(s)</small></span></button>`;
+      cardsAg = `<div class="ag-cards">${card('', 'Todos', `<span class="avatar" style="background:var(--marinho);width:32px;height:32px">${ic('equipe')}</span>`, todasAg.length)}
+        ${pessoasAg.map(u => card(u.id, u.nome, avatar(u, 32), todasAg.filter(t => t.responsavel === u.id).length)).join('')}</div>`;
+    }
+    const f = filtrar(todasAg.filter(t => !souAdmin() || !S.agPessoa || t.responsavel === S.agPessoa)).sort((a,b) => a.agendada_para.localeCompare(b.agendada_para) || ordenarPrazo(a,b));
     const datas = [...new Set(f.map(t => t.agendada_para))];
-    return `<p class="nota" style="margin:-4px 0 14px">Tarefas guardadas para o futuro. Cada uma <b>aparece sozinha na lista do responsável no dia marcado</b>, com aviso. Para agendar, abra a tarefa e clique em <b>Agendar</b>, ou use o campo "Agendar para" ao criar.</p>` + barraFiltros() +
+    return `<p class="nota" style="margin:-4px 0 14px">Tarefas guardadas para o futuro. Cada uma <b>aparece sozinha na lista do responsável no dia marcado</b>, com aviso. Para agendar, abra a tarefa e clique em <b>Agendar</b>, ou use o campo "Agendar para" ao criar.${souAdmin() ? ' Clique numa pessoa para ver só as agendadas dela.' : ''}</p>` + cardsAg + barraFiltros() +
       (datas.length ? datas.map(d => { const l = f.filter(t => t.agendada_para === d);
         return `<div class="grupo"><h3><span class="dot" style="background:var(--marinho)"></span>${diaSemana(d)} <span class="q">${l.length}</span></h3>${l.map(t => itemTarefa(t, { mostrarResp:true })).join('')}</div>`; }).join('')
       : vazio(`Nenhuma tarefa agendada${S.busca?' com essa busca':''}.`));
@@ -2356,6 +2369,7 @@ document.addEventListener('click', async e => {
       case 'abrir-empresa': abrirEmpresa(numId); break;
       case 'emp-aba': if (temRascunho() && !(await confirmar('Você tem alterações não salvas. Deseja descartar?', 'Descartar'))) break; abrirEmpresa(numId, el.dataset.aba); break;
       case 'env-filtro': { if (!S.envFiltro) S.envFiltro = new Set(['atrasadas','hoje','avencer']); S.envFiltro.has(id) ? S.envFiltro.delete(id) : S.envFiltro.add(id); renderTudo(); break; }
+      case 'ag-pessoa': S.agPessoa = id || ''; renderTudo(); break;
       case 'painel-filtro': { if (!S.painelFiltro) S.painelFiltro = new Set(['atrasadas','hoje','avencer','semprazo']); S.painelFiltro.has(id) ? S.painelFiltro.delete(id) : S.painelFiltro.add(id); renderTudo(); break; }
       case 'painel-todos': S.pessoa = ''; renderTudo(); break;
       case 'env-pessoa': S.envPessoa = id || ''; renderTudo(); break;
