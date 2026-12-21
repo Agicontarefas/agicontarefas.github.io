@@ -285,6 +285,8 @@
   .chip-fila .i{width:12px;height:12px}.chip-fila.processando .i{animation:gira 1.2s linear infinite}
   @keyframes gira{to{transform:rotate(360deg)}}
   .fila-aviso{display:flex;gap:10px;align-items:center;background:var(--marinho-cl2);border:1px solid var(--linha);border-radius:12px;padding:10px 14px;margin:-4px 0 14px;font-size:13.5px;color:var(--marinho)}
+  .fila-ic{display:inline-grid;place-items:center}.fila-ic.gira .i{animation:gira 1.4s linear infinite}
+  .chip-fila b{font-variant-numeric:tabular-nums;font-weight:700}
   .fila-aviso.atrasada{background:var(--laranja-cl);color:#8a5a00;border-color:#f3d59a}
   .chip.sitfis-on{background:var(--marinho-cl);color:var(--marinho)}
   .ag-cards{display:flex;flex-wrap:wrap;gap:10px;margin-bottom:14px}
@@ -1852,7 +1854,9 @@ const sitDe = empId => S.sitfis.find(x => x.empresa_id === empId);
 const dataBR = ts => ts ? new Date(ts).toLocaleDateString('pt-BR') : '—';
 const pedidoAberto = doc => (S.sitPedidos || []).find(p => p.documento === doc && ['pendente','processando'].includes(p.status));
 const pedidosAbertos = () => (S.sitPedidos || []).filter(p => ['pendente','processando'].includes(p.status));
-const chipPedido = p => p ? `<span class="chip-fila ${p.status}">${ic(p.status === 'processando' ? 'ciclo' : 'relogio')}${p.status === 'processando' ? 'Consultando…' : 'Na fila'}</span>` : '';
+const chipPedido = p => p ? `<span class="chip-fila ${p.status}">${ic(p.status === 'processando' ? 'ciclo' : 'relogio')}${p.status === 'processando' ? 'Consultando…' : 'Na fila'} <b class="tempo-fila" data-desde="${esc(p.status === 'processando' && p.iniciado_em ? p.iniciado_em : p.pedido_em)}">${tempoDesde(p.status === 'processando' && p.iniciado_em ? p.iniciado_em : p.pedido_em)}</b></span>` : '';
+function tempoDesde(ts){ const s = Math.max(0, Math.floor((Date.now() - new Date(ts).getTime()) / 1000)); const m = Math.floor(s / 60); return m >= 60 ? `${Math.floor(m/60)}h${String(m%60).padStart(2,'0')}` : `${m}:${String(s % 60).padStart(2, '0')}`; }
+setInterval(() => document.querySelectorAll('.tempo-fila[data-desde]').forEach(el => { el.textContent = tempoDesde(el.dataset.desde); }), 1000);
 setInterval(async () => {
   if (!S.perfil || S.aba !== 'situacao' || !pedidosAbertos().length) return;
   try {
@@ -1953,9 +1957,10 @@ function conteudoSituacao(){
       <button class="btn primario" data-acao="sit-nova">${ic('search')}Consultar agora</button>` : ''}
       <button class="btn" data-acao="sit-exportar">${ic('baixar')}Exportar</button></div>
     ${(() => { const pa = pedidosAbertos(); if (!pa.length) return '';
-      const velho = pa.some(p => p.status === 'pendente' && Date.now() - new Date(p.pedido_em).getTime() > 5 * 60000);
-      return `<div class="fila-aviso ${velho ? 'atrasada' : ''}">${ic(velho ? 'alerta' : 'relogio')}<span><b>${pa.length} consulta(s) na fila:</b> ${pa.slice(0, 6).map(p => esc(p.nome || fmtDoc(p.documento))).join(', ')}${pa.length > 6 ? '…' : ''}.
-        ${velho ? ' <b>O robô parece desligado</b>: confira se o PC do escritório está ligado e se a fila está ligada (LIGAR_fila_com_o_Windows).' : ' O robô do PC do escritório atende em 1 a 3 minutos; a tela atualiza sozinha.'}</span></div>`; })()}
+      const velho = pa.some(p => p.status === 'pendente' && Date.now() - new Date(p.pedido_em).getTime() > 3 * 60000);
+      const rodando = pa.filter(p => p.status === 'processando');
+      return `<div class="fila-aviso ${velho ? 'atrasada' : ''}"><span class="fila-ic ${velho ? '' : 'gira'}">${ic(velho ? 'alerta' : 'ciclo')}</span><span>${rodando.length ? `<b>Consultando agora:</b> ${rodando.map(p => esc(p.nome || fmtDoc(p.documento)) + ` (<b class="tempo-fila" data-desde="${esc(p.iniciado_em || p.pedido_em)}">${tempoDesde(p.iniciado_em || p.pedido_em)}</b>)`).join(', ')}. ` : ''}<b>${pa.length} consulta(s) na fila:</b> ${pa.slice(0, 6).map(p => esc(p.nome || fmtDoc(p.documento)) + (p.status === 'pendente' ? ` (aguardando há <b class="tempo-fila" data-desde="${esc(p.pedido_em)}">${tempoDesde(p.pedido_em)}</b>)` : '')).join(', ')}${pa.length > 6 ? '…' : ''}.
+        ${velho ? ' <b>O robô ainda não pegou o pedido.</b> Confira se o PC do escritório está ligado e se a fila está ligada (dois cliques em LIGAR_fila_com_o_Windows.vbs, na pasta do robô).' : ' O robô do PC do escritório atende em 1 a 3 minutos; a tela atualiza sozinha.'}</span></div>`; })()}
     <div class="gob-cards">
       ${card('Regular','Regular','ok','verde')}
       ${card('Regularizado','Regularizado (Exigibilidade Suspensa)','relogio','laranja')}
