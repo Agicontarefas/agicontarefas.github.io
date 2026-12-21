@@ -281,6 +281,11 @@
   .receita-box .rb-l{margin-top:8px;font-size:13.5px}.receita-box .rb-l small{color:var(--suave)}
   .receita-box details summary{cursor:pointer;color:var(--marinho);font-weight:600}
   @media (max-width:900px){.receita-box .rb-grade{grid-template-columns:minmax(0,1fr)}}
+  .chip-fila{display:inline-flex;align-items:center;gap:4px;margin-left:6px;border-radius:20px;padding:3px 9px;font-size:11.5px;font-weight:700;background:var(--marinho-cl);color:var(--marinho)}
+  .chip-fila .i{width:12px;height:12px}.chip-fila.processando .i{animation:gira 1.2s linear infinite}
+  @keyframes gira{to{transform:rotate(360deg)}}
+  .fila-aviso{display:flex;gap:10px;align-items:center;background:var(--marinho-cl2);border:1px solid var(--linha);border-radius:12px;padding:10px 14px;margin:-4px 0 14px;font-size:13.5px;color:var(--marinho)}
+  .fila-aviso.atrasada{background:var(--laranja-cl);color:#8a5a00;border-color:#f3d59a}
   .ag-cards{display:flex;flex-wrap:wrap;gap:10px;margin-bottom:14px}
   .ag-card{display:flex;align-items:center;gap:10px;border:2px solid transparent;background:#fff;border-radius:12px;padding:9px 14px 9px 10px;box-shadow:var(--sombra);cursor:pointer;font:inherit;text-align:left}
   .ag-card b{display:block;font-size:14px;color:var(--marinho)}.ag-card small{display:block;font-size:12px;color:var(--suave)}
@@ -624,6 +629,8 @@ function apiSupabase(){
     async empresas(){ return ok(await sb.from('empresas').select('*').order('nome').limit(5000)); },
     async sitfis(){ return ok(await sb.from('situacao_fiscal').select('*').order('nome').limit(5000)); },
     async sitfisHistorico(doc){ return ok(await sb.from('situacao_fiscal_historico').select('*').eq('documento', doc).order('consultado_em', { ascending:false }).limit(24)); },
+    async sitfisPedidos(){ return ok(await sb.from('sitfis_pedidos').select('*').order('pedido_em', { ascending:false }).limit(300)); },
+    async pedirConsulta(docs, forcar=false){ const { data, error } = await sb.rpc('pedir_consulta_sitfis', { p_documentos: docs, p_forcar: forcar }); if (error) throw error; return data; },
     async sitfisPdfs(){ return ok(await sb.from('situacao_fiscal_pdf').select('documento, consultado_em').order('consultado_em', { ascending:false }).limit(5000)); },
     async sitfisPdf(doc, quando){ let q = sb.from('situacao_fiscal_pdf').select('pdf_b64').eq('documento', doc); q = quando ? q.eq('consultado_em', quando) : q.order('consultado_em', { ascending:false });
       const r = ok(await q.limit(1)); return r[0]?.pdf_b64 || null; },
@@ -782,6 +789,11 @@ function apiDemo(){
     async sitfis(){ return clone(db.sitfis || []); },
     async sitfisHistorico(doc){ return clone((db.sitfisHist || []).filter(h => h.documento === doc).sort((a,b) => b.consultado_em.localeCompare(a.consultado_em))); },
     async sitfisPdfs(){ return []; },
+    async sitfisPedidos(){ return clone(db.sitfisPedidos || []); },
+    async pedirConsulta(docs, forcar=false){ db.sitfisPedidos ||= []; let n = 0, fila = 0;
+      for (const d of docs){ const doc = String(d).replace(/\D/g, ''); if (db.sitfisPedidos.some(p => p.documento === doc && ['pendente','processando'].includes(p.status))){ fila++; continue; }
+        db.sitfisPedidos.unshift({ id:++db.seq, documento:doc, nome:(db.sitfis||[]).find(x=>x.documento===doc)?.nome || null, status:'pendente', pedido_por:uid, pedido_em:agora() }); n++; }
+      gravar(); return { pedidos:n, ja_na_fila:fila, ja_hoje:0, invalidos:0 }; },
     async sitfisPdf(){ return null; },
     async salvarEmpresa(e){ db.empresas ||= []; if (e.id) Object.assign(db.empresas.find(x=>x.id===e.id), e); else db.empresas.push({ ...e, id:++db.seq, criado_em:agora() }); gravar(); },
     async criarTarefa(t){
@@ -1004,7 +1016,7 @@ async function abrirDestinoNotif(n){
   if (n.tarefa_id) return abrirTarefa(n.tarefa_id);
   if (n.tipo === 'mencao'){ S.conversa = n.conversa || 'geral'; S.aba = 'chat'; modal.innerHTML = ''; return renderTudo(); }
   if (n.tipo === 'usuario'){ S.aba = 'usuarios'; renderTudo(); }
-  if (n.tipo === 'sitfis'){ S.aba = 'situacao'; modal.innerHTML = ''; S.sitfis = await S.api.sitfis().catch(() => S.sitfis); renderTudo(); }
+  if (n.tipo === 'sitfis'){ S.aba = 'situacao'; modal.innerHTML = ''; S.sitfis = await S.api.sitfis().catch(() => S.sitfis); S.sitPdfs = await S.api.sitfisPdfs().catch(() => S.sitPdfs || []); S.sitPedidos = await S.api.sitfisPedidos().catch(() => S.sitPedidos || []); renderTudo(); }
 }
 function atualizarTitulo(){
   const n = S.notifs.filter(x=>!x.lida).length + (S.perfil ? totalNaoLidas() : 0);
@@ -1837,6 +1849,53 @@ const nomeSit = x => { const e = x.empresa_id && empresa(x.empresa_id); return e
 const qtdPend = x => Object.values(x.pendencias || {}).reduce((a, b) => a + Number(b || 0), 0);
 const sitDe = empId => S.sitfis.find(x => x.empresa_id === empId);
 const dataBR = ts => ts ? new Date(ts).toLocaleDateString('pt-BR') : '—';
+const pedidoAberto = doc => (S.sitPedidos || []).find(p => p.documento === doc && ['pendente','processando'].includes(p.status));
+const pedidosAbertos = () => (S.sitPedidos || []).filter(p => ['pendente','processando'].includes(p.status));
+const chipPedido = p => p ? `<span class="chip-fila ${p.status}">${ic(p.status === 'processando' ? 'ciclo' : 'relogio')}${p.status === 'processando' ? 'Consultando…' : 'Na fila'}</span>` : '';
+setInterval(async () => {
+  if (!S.perfil || S.aba !== 'situacao' || !pedidosAbertos().length) return;
+  try {
+    const antes = pedidosAbertos().length;
+    S.sitPedidos = await S.api.sitfisPedidos();
+    if (pedidosAbertos().length !== antes){ S.sitfis = await S.api.sitfis().catch(() => S.sitfis); S.sitPdfs = await S.api.sitfisPdfs().catch(() => S.sitPdfs); }
+    if (!modal.innerHTML) renderTudo(true);
+  } catch(e){}
+}, 20000);
+async function pedirConsultaSitfis(docs, rotulo){
+  docs = [...new Set(docs.map(d => String(d).replace(/\D/g, '')).filter(Boolean))];
+  if (!docs.length) return;
+  const txt = docs.length === 1 ? `Consultar agora a situação fiscal de ${rotulo || fmtDoc(docs[0])}?` : `Consultar agora a situação fiscal de ${docs.length} empresas?`;
+  if (!(await confirmar(txt + ' Cada consulta tem custo no SERPRO. O robô do PC do escritório atende em 1 a 3 minutos (com o PC ligado).', 'Consultar agora'))) return;
+  try {
+    let r = await S.api.pedirConsulta(docs, false);
+    if (r.ja_hoje && await confirmar(`${r.ja_hoje === 1 && docs.length === 1 ? 'Esta empresa já foi consultada hoje' : r.ja_hoje + ' empresa(s) já foram consultadas hoje'}. Consultar de novo mesmo assim (tem custo)?`, 'Consultar de novo')){
+      const r2 = await S.api.pedirConsulta(docs, true); r = { ...r2, ja_hoje:0 };
+    }
+    S.sitPedidos = await S.api.sitfisPedidos().catch(() => S.sitPedidos || []);
+    const partes = [];
+    if (r.pedidos) partes.push(`${r.pedidos} consulta(s) enviada(s) para a fila`);
+    if (r.ja_na_fila) partes.push(`${r.ja_na_fila} já estava(m) na fila`);
+    if (r.ja_hoje) partes.push(`${r.ja_hoje} já consultada(s) hoje (não repeti)`);
+    if (r.invalidos) partes.push(`${r.invalidos} CNPJ/CPF inválido(s)`);
+    toast((partes.join(' · ') || 'Nada a consultar') + '.', { tipo: r.pedidos ? 'sucesso' : 'info', icone: r.pedidos ? 'ok' : 'alerta', tempo:6000 });
+    renderTudo(true);
+  } catch(err){ toast(err.message, { tipo:'erro', icone:'alerta', tempo:7000 }); }
+}
+function abrirNovaConsulta(){
+  const opts = S.empresas.filter(e => e.ativo && String(e.cnpj || '').replace(/\D/g, '').length >= 11)
+    .map(e => `<option value="${esc(fmtDoc(e.cnpj))} — ${esc(rotuloEmp(e))}"></option>`).join('');
+  modal.innerHTML = `<div class="fundo-modal" data-acao="fundo-modal"><div class="modal" style="max-width:560px">
+    <header><h2>${ic('search')} Consultar situação fiscal agora</h2><button class="fechar" data-acao="fechar" title="Fechar">${ic('x')}</button></header>
+    <div class="conteudo">
+      <div class="campo"><label for="nc-doc">CNPJ ou CPF (ou comece a digitar o nome da empresa)</label>
+        <input id="nc-doc" list="nc-lista" placeholder="Ex.: 28.092.375/0001-48" autocomplete="off"><datalist id="nc-lista">${opts}</datalist></div>
+      <p class="nota" style="margin:4px 0 0">A empresa precisa ter procuração para a Agicon no e-CAC. A consulta tem custo no SERPRO e é feita pelo robô do PC do escritório (1 a 3 minutos, com o PC ligado).</p>
+    </div>
+    <footer><button class="btn" data-acao="fechar">Cancelar</button><button class="btn primario" data-acao="nc-enviar">${ic('search')}Consultar agora</button></footer>
+  </div></div>`;
+  document.getElementById('nc-doc')?.focus();
+}
+
 
 function conteudoSituacao(){
   const todos = S.sitfis;
@@ -1871,17 +1930,24 @@ function conteudoSituacao(){
           ${x.erro ? `<span class="gob-err" title="${esc(x.erro)}">${esc(x.erro.slice(0, 80))}</span>` : ''}</div></td>
       <td class="vl">${Number(x.valor_total) ? `<b>${BRL(x.valor_total)}</b>` : (inscricoesAbertas(x).length ? '<span class="gob-err">só Dívida Ativa</span>' : '—')}${inscricoesAbertas(x).length && Number(x.valor_total) ? `<div class="gob-err">+ ${inscricoesAbertas(x).length} inscr. Dívida Ativa</div>` : ''}</td>
       <td class="dt">${d ? d.toLocaleDateString('pt-BR') + ' ' + d.toLocaleTimeString('pt-BR', { hour:'2-digit', minute:'2-digit' }) : '—'}</td>
-      <td><span class="gob-st ${SIT_CLASSE(x.situacao)}">${ic(stIcone(x.situacao))}${esc(x.situacao)}</span></td>
+      <td><span class="gob-st ${SIT_CLASSE(x.situacao)}">${ic(stIcone(x.situacao))}${esc(x.situacao)}</span>${chipPedido(pedidoAberto(x.documento))}</td>
       <td class="acoes">
         <button class="ib" data-acao="sit-abrir" data-id="${esc(x.documento)}" title="Ver detalhes">${ic('seta')}</button>
         <button class="ib" data-acao="abrir-pdf" data-id="${esc(x.documento)}" title="${temPdf(x.documento) ? 'Abrir PDF' : 'PDF ainda não enviado pelo robô'}" ${temPdf(x.documento) ? '' : 'disabled'}>${ic('baixar')}</button>
         <button class="ib" data-acao="sit-msg" data-id="${esc(x.documento)}" title="Mensagem para o cliente" ${temPendencia(x) ? '' : 'disabled'}>${ic('msg')}</button>
         <button class="ib" data-acao="sit-tarefa" data-id="${esc(x.documento)}" title="Criar tarefa">${ic('plus')}</button>
+        ${souAdmin() ? `<button class="ib" data-acao="sit-consultar" data-id="${esc(x.documento)}" title="${pedidoAberto(x.documento) ? 'Já está na fila de consulta' : 'Consultar agora (tem custo no SERPRO)'}" ${pedidoAberto(x.documento) ? 'disabled' : ''}>${ic('ciclo')}</button>` : ''}
       </td></tr>`; }).join('');
   const pg = (rot, n, dis, sel=false) => `<button class="pg ${sel?'sel':''}" data-acao="sit-pag" data-id="${n}" ${dis?'disabled':''}>${rot}</button>`;
   const numeros = Array.from({ length: pags }, (_, k) => k + 1).filter(n => Math.abs(n - S.sitPag) <= 2 || n === 1 || n === pags);
   return `<div class="gob-topo"><span class="nota">Última consulta: <b>${dataBR(todos.map(x => x.consultado_em).filter(Boolean).sort().pop())}</b> · o robô consulta nos dias 10 e 25${todos.some(x => Number(x.valor_total)) ? ` · Total em aberto da carteira: <b>${BRL(todos.reduce((a, x) => a + Number(x.valor_total || 0), 0))}</b>` : ''}</span>
+      ${souAdmin() ? `<button class="btn" data-acao="sit-consultar-irreg" ${todos.some(x => x.situacao === 'Irregular') ? '' : 'disabled'}>${ic('ciclo')}Consultar irregulares</button>
+      <button class="btn primario" data-acao="sit-nova">${ic('search')}Consultar agora</button>` : ''}
       <button class="btn" data-acao="sit-exportar">${ic('baixar')}Exportar</button></div>
+    ${(() => { const pa = pedidosAbertos(); if (!pa.length) return '';
+      const velho = pa.some(p => p.status === 'pendente' && Date.now() - new Date(p.pedido_em).getTime() > 5 * 60000);
+      return `<div class="fila-aviso ${velho ? 'atrasada' : ''}">${ic(velho ? 'alerta' : 'relogio')}<span><b>${pa.length} consulta(s) na fila:</b> ${pa.slice(0, 6).map(p => esc(p.nome || fmtDoc(p.documento))).join(', ')}${pa.length > 6 ? '…' : ''}.
+        ${velho ? ' <b>O robô parece desligado</b>: confira se o PC do escritório está ligado e se a fila está ligada (LIGAR_fila_com_o_Windows).' : ' O robô do PC do escritório atende em 1 a 3 minutos; a tela atualiza sozinha.'}</span></div>`; })()}
     <div class="gob-cards">
       ${card('Regular','Regular','ok','verde')}
       ${card('Regularizado','Regularizado (Exigibilidade Suspensa)','relogio','laranja')}
@@ -2112,6 +2178,7 @@ async function abrirSituacao(doc){
       <div id="sit-hist"><p class="nota">Carregando…</p></div>
     </div>
     <footer>${e ? `<button class="btn" data-acao="abrir-empresa" data-id="${e.id}">${ic('predio')}Abrir empresa</button>` : ''}
+      ${souAdmin() ? (pedidoAberto(x.documento) ? `<button class="btn" disabled>${ic('relogio')}Na fila de consulta…</button>` : `<button class="btn" data-acao="sit-consultar" data-id="${esc(x.documento)}">${ic('ciclo')}Consultar agora</button>`) : ''}
       ${x.situacao !== 'Regular' ? `<button class="btn primario" data-acao="sit-tarefa" data-id="${esc(x.documento)}">${ic('plus')}Criar tarefa para regularizar</button>` : ''}</footer>
   </div></div>`;
   try {
@@ -2343,7 +2410,7 @@ document.addEventListener('click', async e => {
       case 'demo-resetar': if (await confirmar('Apagar os testes e voltar ao exemplo inicial?', 'Recomeçar')){ S.api.resetar(); location.reload(); } break;
       case 'recarregar-pagina': location.reload(); break;
       case 'sair': clearInterval(tPolling); clearInterval(tVisto); await S.api.sair(); S.perfil = null; S.user = null; S.notifs = []; S.alertados.clear(); document.title='Tarefas · Agicon'; telaLogin(); break;
-      case 'aba': S.aba = el.dataset.aba; S.busca = ''; if (S.aba === 'tempo') await carregarTempo(); if (S.aba === 'situacao'){ S.sitfis = await S.api.sitfis().catch(() => S.sitfis); S.sitPdfs = await S.api.sitfisPdfs().catch(() => S.sitPdfs || []); } renderTudo(); break;
+      case 'aba': S.aba = el.dataset.aba; S.busca = ''; if (S.aba === 'tempo') await carregarTempo(); if (S.aba === 'situacao'){ S.sitfis = await S.api.sitfis().catch(() => S.sitfis); S.sitPdfs = await S.api.sitfisPdfs().catch(() => S.sitPdfs || []); S.sitPedidos = await S.api.sitfisPedidos().catch(() => S.sitPedidos || []); } renderTudo(); break;
       case 'home': if (modal.innerHTML) await fecharModal(); if (modal.innerHTML) break; S.aba = 'minhas'; S.busca = ''; S.pessoa = ''; S.sinoAberto = false; renderTudo(); window.scrollTo({ top:0, behavior:'smooth' }); break;
       case 'nova': abrirFormulario(); break;
       case 'editar': abrirFormulario(S.tarefas.find(x=>x.id===numId)); break;
@@ -2380,6 +2447,12 @@ document.addEventListener('click', async e => {
       case 'sit-pag': S.sitPag = Number(id); renderTudo(); break;
       case 'sit-ord': { const o = S.sitOrd || { c:'status', d:1 }; S.sitOrd = o.c === id ? { c:id, d:-o.d } : { c:id, d: (id === 'data' || id === 'valor') ? -1 : 1 }; renderTudo(); break; }
       case 'sit-exportar': exportarSituacao(); break;
+      case 'sit-consultar': { const x = S.sitfis.find(y => y.documento === id); modal.innerHTML = ''; await pedirConsultaSitfis([id], x ? nomeSit(x) : ''); break; }
+      case 'sit-consultar-irreg': { const l = S.sitfis.filter(x => x.situacao === 'Irregular').map(x => x.documento); await pedirConsultaSitfis(l); break; }
+      case 'sit-nova': abrirNovaConsulta(); break;
+      case 'nc-enviar': { const v = document.getElementById('nc-doc')?.value || ''; const doc = (v.split('—')[0] || '').replace(/\D/g, '');
+        if (![11, 14].includes(doc.length)){ toast('Digite um CNPJ (14 números) ou CPF (11 números) válido.', { tipo:'erro', icone:'alerta' }); break; }
+        const nome = (v.split('—')[1] || '').trim(); modal.innerHTML = ''; await pedirConsultaSitfis([doc], nome); break; }
       case 'sit-abrir': await abrirSituacao(id); break;
       case 'sit-msg': await abrirSituacao(id); document.getElementById('msg-cliente')?.scrollIntoView({ behavior:'smooth', block:'center' }); break;
       case 'sit-tom': { S.sitTom = id; const doc = S.sitAberta; const x = S.sitfis.find(y => y.documento === doc); const box = document.getElementById('msg-cliente');
@@ -2454,6 +2527,7 @@ async function entrouComo(user){
   S.usuarios = usuarios; S.tarefas = tarefas; S.notifs = notifs; S.empresas = empresas;
   S.sitfis = await S.api.sitfis().catch(() => []);
   S.sitPdfs = await S.api.sitfisPdfs().catch(() => []);
+  S.sitPedidos = await S.api.sitfisPedidos().catch(() => []);
   S.alertados = new Set(notifs.map(n=>n.id));
   S.aba = 'minhas'; S.busca = ''; S.pessoa = ''; modal.innerHTML = '';
   const [mensagens, leituras] = await Promise.all([S.api.mensagens().catch(() => []), S.api.leituras().catch(() => [])]);
