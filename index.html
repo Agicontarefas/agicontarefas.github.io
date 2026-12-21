@@ -1836,7 +1836,7 @@ function receberMensagem(m, minha=false){
   const onde = m.conversa === 'geral' ? ' (Geral)' : '';
   const prev = m.texto ? (m.texto.length > 140 ? m.texto.slice(0, 140) + '…' : m.texto) : 'Enviou uma imagem';
   const abrir = () => { S.conversa = m.conversa; S.aba = 'chat'; modal.innerHTML = ''; renderTudo(); };
-  toast(prev, { titulo:`${nomeDe(m.de)}${onde}`, icone: m.texto ? 'msg' : 'imagem', tempo: document.hasFocus() ? 10000 : 0, aoClicar: abrir });
+  toast(prev, { titulo:`${nomeDe(m.de)}${onde}`, icone: m.texto ? 'msg' : 'imagem', tempo: 5000, aoClicar: abrir });
   notificarWindows(`Mensagem de ${nomeDe(m.de)}${onde}`, (m.texto || 'Enviou uma imagem').slice(0, 200), 'agicon-msg-' + m.id, abrir);
   alertaForte(`Mensagem de ${nomeDe(m.de)}`);
 }
