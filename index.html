@@ -270,6 +270,17 @@
   .tempo-tab .pct{display:inline-block;width:70px;height:6px;border-radius:6px;background:var(--prata-cl);vertical-align:middle;margin-left:8px;overflow:hidden}
   .tempo-tab .pct i{display:block;height:100%;background:var(--marinho)}
   .ag-aviso{display:flex;gap:10px;align-items:center;background:var(--marinho-cl2);border:1px solid var(--linha);border-radius:12px;padding:10px 14px;margin-bottom:12px;color:var(--marinho);font-size:14px}
+  .cnpj-linha{display:flex;gap:8px}.cnpj-linha input{flex:1;min-width:0}.cnpj-linha .btn{white-space:nowrap}
+  .preenchido{background:#e9f7ee !important;transition:background .4s}
+  .receita-box{border:1px solid var(--linha);border-radius:14px;padding:14px;margin:4px 0 14px;background:var(--marinho-cl2)}
+  .receita-box .rb-top{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:10px}
+  .receita-box .rb-top b{display:flex;align-items:center;gap:6px;color:var(--marinho)}.receita-box .rb-top small{color:var(--suave);margin-left:auto}
+  .receita-box .rb-grade{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px 14px;margin-bottom:6px}
+  .receita-box .rb-grade span,.receita-box .rb-l>span{display:block;font-size:11.5px;color:var(--suave)}
+  .receita-box .rb-grade b{font-size:13.5px;overflow-wrap:anywhere}
+  .receita-box .rb-l{margin-top:8px;font-size:13.5px}.receita-box .rb-l small{color:var(--suave)}
+  .receita-box details summary{cursor:pointer;color:var(--marinho);font-weight:600}
+  @media (max-width:900px){.receita-box .rb-grade{grid-template-columns:minmax(0,1fr)}}
   .env-cards{display:grid;grid-template-columns:repeat(5,1fr);gap:12px;margin-bottom:14px}
   .env-card{position:relative;display:flex;align-items:center;gap:12px;border:2px solid transparent;background:#fff;border-radius:14px;padding:14px;box-shadow:var(--sombra);cursor:pointer;font:inherit;text-align:left;opacity:.55;transition:opacity .12s,border-color .12s,transform .12s}
   .env-card:hover{opacity:.85;transform:translateY(-1px)}
@@ -2118,13 +2129,14 @@ function abrirEmpresa(id=null, aba='tarefas'){
       </div>
       <div class="campo"><label for="e-nome">Razão social *</label><input id="e-nome" name="nome" required value="${esc(e.nome)}"></div>
       <div class="grade2">
-        <div class="campo"><label for="e-cnpj">CNPJ / CPF</label><input id="e-cnpj" name="cnpj" value="${esc(e.cnpj||'')}"></div>
+        <div class="campo"><label for="e-cnpj">CNPJ / CPF</label><div class="cnpj-linha"><input id="e-cnpj" name="cnpj" value="${esc(e.cnpj||'')}" placeholder="Digite o CNPJ e os dados vêm sozinhos"><button type="button" class="btn" id="e-buscar" title="Buscar dados na Receita Federal">${ic('search')}${e.dados_receita ? 'Atualizar' : 'Buscar'}</button></div></div>
         <div class="campo"><label for="e-reg">Regime</label><select id="e-reg" name="regime"><option value="">—</option>${REGIMES.map(r=>`<option ${r===e.regime?'selected':''}>${r}</option>`).join('')}</select></div>
       </div>
       <div class="grade2">
         <div class="campo"><label for="e-cid">Cidade</label><input id="e-cid" name="cidade" value="${esc(e.cidade||'')}"></div>
         <div class="campo"><label for="e-resp">Responsável na Agicon</label><select id="e-resp" name="responsavel"><option value="">—</option>${ativos.map(u=>`<option value="${u.id}" ${u.id===e.responsavel?'selected':''}>${esc(u.nome)}</option>`).join('')}</select></div>
       </div>
+      <div id="e-receita">${painelReceita(e.dados_receita, e.receita_em)}</div>
       <div class="campo"><label for="e-obs">Observações</label><textarea id="e-obs" name="obs" rows="3">${esc(e.obs||'')}</textarea></div>
       <label class="check"><input id="e-ativo" type="checkbox" name="ativo" ${e.ativo?'checked':''}> Empresa ativa (cliente atual)</label>
     </div>
@@ -2146,6 +2158,7 @@ function abrirEmpresa(id=null, aba='tarefas'){
     const up = x => (x || '').trim().toUpperCase() || null;
     const dados = { codigo: cod ? Number(cod) : null, nome: up(d.nome), apelido: up(d.apelido), cnpj: (d.cnpj||'').trim() || null,
       regime: d.regime || null, cidade: up(d.cidade), responsavel: d.responsavel || null, obs: (d.obs||'').trim() || null, ativo: f.elements.ativo.checked };
+    if (receitaNova){ dados.dados_receita = receitaNova; dados.receita_em = new Date().toISOString(); }
     if (dados.codigo != null && S.empresas.some(x => x.codigo === dados.codigo && x.id !== id)
         && !(await confirmar(`Já existe outra empresa com o código ${dados.codigo}. Salvar mesmo assim?`, 'Salvar'))) return;
     const b = f.querySelector('button.primario'); b.disabled = true;
@@ -2156,7 +2169,73 @@ function abrirEmpresa(id=null, aba='tarefas'){
       renderTudo();
     } catch(err){ b.disabled = false; toast(err.message, { tipo:'erro', icone:'alerta' }); }
   });
+  let receitaNova = null, ultimoBuscado = String(e.cnpj || '').replace(/\D/g, '');
+  const buscar = async (manual) => {
+    const inp = f.elements.cnpj, doc = inp.value.replace(/\D/g, '');
+    if (doc.length === 11){ if (manual) toast('A consulta automática funciona só para CNPJ. Para CPF, preencha à mão.', { tipo:'info', icone:'alerta', tempo:5000 }); return; }
+    if (doc.length !== 14){ if (manual) toast('Digite o CNPJ completo (14 números).', { tipo:'erro', icone:'alerta' }); return; }
+    const bt = f.querySelector('#e-buscar'); bt.disabled = true; const rot = bt.innerHTML; bt.innerHTML = 'Buscando…';
+    try {
+      const r = await consultarCNPJ(doc);
+      ultimoBuscado = doc; receitaNova = r;
+      inp.value = fmtDoc(doc);
+      const marca = el => { el.classList.add('preenchido'); setTimeout(() => el.classList.remove('preenchido'), 2500); };
+      if (r.razao_social){ f.elements.nome.value = r.razao_social.toUpperCase(); marca(f.elements.nome); }
+      if (r.municipio){ f.elements.cidade.value = r.municipio.toUpperCase(); marca(f.elements.cidade); }
+      if (!f.elements.apelido.value.trim() && r.nome_fantasia){ f.elements.apelido.value = r.nome_fantasia.toUpperCase(); marca(f.elements.apelido); }
+      const reg = r.opcao_pelo_mei ? 'MEI' : (r.opcao_pelo_simples ? 'Simples Nacional' : '');
+      if (reg && f.elements.regime.value !== reg){ f.elements.regime.value = reg; marca(f.elements.regime); }
+      document.getElementById('e-receita').innerHTML = painelReceita(r, new Date().toISOString());
+      toast('Dados da Receita preenchidos. Confira e clique em Salvar.', { tipo:'sucesso', icone:'ok', tempo:5000 });
+    } catch(err){ toast(err.message, { tipo:'erro', icone:'alerta', tempo:6000 }); }
+    finally { bt.disabled = false; bt.innerHTML = rot; }
+  };
+  f?.querySelector('#e-buscar').addEventListener('click', () => buscar(true));
+  f?.elements.cnpj.addEventListener('input', ev => { const d = ev.target.value.replace(/\D/g, ''); if (d.length === 14 && d !== ultimoBuscado) buscar(false); });
   (f ? f.querySelector('#e-cod') : null)?.focus();
+}
+
+async function consultarCNPJ(doc){
+  let r;
+  try { r = await fetch(`https://brasilapi.com.br/api/cnpj/v1/${doc}`); }
+  catch(e){ throw new Error('Não consegui acessar a consulta de CNPJ agora. Tente de novo em instantes.'); }
+  if (r.status === 404) throw new Error('CNPJ não encontrado na base da Receita. Confira os números.');
+  if (r.status === 429) throw new Error('Muitas consultas seguidas. Aguarde 1 minuto e tente de novo.');
+  if (!r.ok) throw new Error('A consulta de CNPJ não respondeu (' + r.status + '). Tente de novo em instantes.');
+  const j = await r.json();
+  return { razao_social:j.razao_social, nome_fantasia:j.nome_fantasia, situacao:j.descricao_situacao_cadastral, data_situacao:j.data_situacao_cadastral,
+    abertura:j.data_inicio_atividade, cnae:j.cnae_fiscal ? `${j.cnae_fiscal} - ${j.cnae_fiscal_descricao || ''}` : '',
+    cnaes_sec:(j.cnaes_secundarios || []).filter(c => c.codigo).map(c => `${c.codigo} - ${c.descricao}`),
+    natureza:j.natureza_juridica, porte:j.porte, capital:j.capital_social, matriz:j.descricao_identificador_matriz_filial,
+    logradouro:[j.descricao_tipo_de_logradouro, j.logradouro].filter(Boolean).join(' '), numero:j.numero, complemento:j.complemento, bairro:j.bairro,
+    municipio:j.municipio, uf:j.uf, cep:j.cep, telefone:j.ddd_telefone_1, telefone2:j.ddd_telefone_2, email:j.email,
+    opcao_pelo_simples:j.opcao_pelo_simples, data_opcao_simples:j.data_opcao_pelo_simples, data_exclusao_simples:j.data_exclusao_do_simples,
+    opcao_pelo_mei:j.opcao_pelo_mei, socios:(j.qsa || []).map(q => ({ nome:q.nome_socio, qualificacao:q.qualificacao_socio, entrada:q.data_entrada_sociedade })) };
+}
+
+function painelReceita(r, quando){
+  if (!r) return '';
+  const dt = v => v ? new Date(v + 'T12:00:00').toLocaleDateString('pt-BR') : '';
+  const tel = v => { v = String(v || '').replace(/\D/g, ''); return v.length >= 10 ? `(${v.slice(0,2)}) ${v.slice(2, -4)}-${v.slice(-4)}` : v; };
+  const cep = v => { v = String(v || '').replace(/\D/g, ''); return v.length === 8 ? v.replace(/(\d{5})(\d{3})/, '$1-$2') : v; };
+  const ativa = /ATIVA/i.test(r.situacao || '');
+  const end = [r.logradouro, r.numero, r.complemento, r.bairro].filter(Boolean).join(', ') + (r.municipio ? ` — ${r.municipio}/${r.uf || ''}` : '') + (r.cep ? ` · CEP ${cep(r.cep)}` : '');
+  const simples = r.opcao_pelo_mei ? 'MEI' : r.opcao_pelo_simples ? `Optante desde ${dt(r.data_opcao_simples)}` : (r.data_exclusao_simples ? `Excluída em ${dt(r.data_exclusao_simples)}` : 'Não optante');
+  const linha = (rot, val) => val ? `<div><span>${rot}</span><b>${esc(String(val))}</b></div>` : '';
+  return `<div class="receita-box">
+    <div class="rb-top"><b>${ic('predio')}Dados da Receita Federal</b><span class="chip ${ativa ? 'st-concluida' : 'pr-urgente'}">${esc(r.situacao || '—')}${r.data_situacao ? ' desde ' + dt(r.data_situacao) : ''}</span>
+      ${quando ? `<small>consultado em ${new Date(quando).toLocaleDateString('pt-BR')}</small>` : ''}</div>
+    <div class="rb-grade">
+      ${linha('Nome fantasia', r.nome_fantasia)}${linha('Abertura', dt(r.abertura))}${linha('Simples Nacional', simples)}
+      ${linha('Porte', r.porte)}${linha('Natureza jurídica', r.natureza)}${linha('Matriz/Filial', r.matriz)}
+      ${linha('Telefone', [tel(r.telefone), tel(r.telefone2)].filter(Boolean).join(' / '))}${linha('E-mail', (r.email || '').toLowerCase())}
+      ${r.capital ? linha('Capital social', Number(r.capital).toLocaleString('pt-BR', { style:'currency', currency:'BRL' })) : ''}
+    </div>
+    ${end.trim() ? `<div class="rb-l"><span>Endereço</span>${esc(end)}</div>` : ''}
+    ${r.cnae ? `<div class="rb-l"><span>Atividade principal (CNAE)</span>${esc(r.cnae)}</div>` : ''}
+    ${(r.cnaes_sec || []).length ? `<details class="rb-l"><summary>Atividades secundárias (${r.cnaes_sec.length})</summary>${r.cnaes_sec.map(c => `<div>${esc(c)}</div>`).join('')}</details>` : ''}
+    ${(r.socios || []).length ? `<div class="rb-l"><span>Sócios</span>${r.socios.map(q => `<div>${esc(q.nome)} <small>· ${esc(q.qualificacao || '')}${q.entrada ? ' · desde ' + dt(q.entrada) : ''}</small></div>`).join('')}</div>` : ''}
+  </div>`;
 }
 
 /* ============================== ações ============================== */
