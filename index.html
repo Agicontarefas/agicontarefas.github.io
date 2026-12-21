@@ -286,6 +286,7 @@
   @keyframes gira{to{transform:rotate(360deg)}}
   .fila-aviso{display:flex;gap:10px;align-items:center;background:var(--marinho-cl2);border:1px solid var(--linha);border-radius:12px;padding:10px 14px;margin:-4px 0 14px;font-size:13.5px;color:var(--marinho)}
   .fila-aviso.atrasada{background:var(--laranja-cl);color:#8a5a00;border-color:#f3d59a}
+  .chip.sitfis-on{background:var(--marinho-cl);color:var(--marinho)}
   .ag-cards{display:flex;flex-wrap:wrap;gap:10px;margin-bottom:14px}
   .ag-card{display:flex;align-items:center;gap:10px;border:2px solid transparent;background:#fff;border-radius:12px;padding:9px 14px 9px 10px;box-shadow:var(--sombra);cursor:pointer;font:inherit;text-align:left}
   .ag-card b{display:block;font-size:14px;color:var(--marinho)}.ag-card small{display:block;font-size:12px;color:var(--suave)}
@@ -1427,19 +1428,19 @@ function conteudoAba(){
   if (S.aba === 'empresas'){
     const q = S.busca.trim().toLowerCase();
     const sit = S.sitEmp;
-    let lista = S.empresas.filter(e => sit==='todas' || (sit==='ativas' ? e.ativo : !e.ativo));
+    let lista = S.empresas.filter(e => sit==='todas' || (sit==='sitfis' ? (e.ativo && e.consulta_sitfis) : (sit==='ativas' ? e.ativo : !e.ativo)));
     if (q) lista = lista.filter(e => [e.codigo, e.nome, e.apelido, e.cnpj, e.cidade, e.regime].join(' ').toLowerCase().includes(q));
     lista.sort((a,b)=>(a.apelido||a.nome).localeCompare(b.apelido||b.nome));
     const abertasPor = {};
     S.tarefas.filter(t=>ABERTOS.includes(t.status) && t.empresa_id).forEach(t => abertasPor[t.empresa_id] = (abertasPor[t.empresa_id]||0) + 1);
-    const extra = `<select id="filtro-sit-emp">${[['ativas','Ativas'],['inativas','Inativas'],['todas','Todas']].map(([k,r])=>`<option value="${k}" ${sit===k?'selected':''}>${r}</option>`).join('')}</select>
+    const extra = `<select id="filtro-sit-emp">${[['ativas','Ativas'],['sitfis','Com consulta fiscal'],['inativas','Inativas'],['todas','Todas']].map(([k,r])=>`<option value="${k}" ${sit===k?'selected':''}>${r}</option>`).join('')}</select>
       <button class="btn" data-acao="nova-empresa">${ic('plus')}Cadastrar empresa</button>`;
     const linhas = lista.map(e => `<tr data-acao="abrir-empresa" data-id="${e.id}">
       <td><b>${e.codigo ?? '—'}</b></td>
       <td><b>${esc(e.apelido||e.nome)}</b>${e.apelido && e.apelido!==e.nome ? `<div class="sub">${esc(e.nome)}</div>` : ''}</td>
       <td>${esc(e.cnpj||'')}</td><td>${esc(e.regime||'')}</td><td>${e.responsavel ? esc(nomeDe(e.responsavel)) : ''}</td>
       <td>${abertasPor[e.id] ? `<span class="chip st-nova">${abertasPor[e.id]}</span>` : ''}</td>
-      <td>${e.ativo ? '<span class="chip st-concluida">Ativa</span>' : '<span class="chip st-cancelada">Inativa</span>'}</td></tr>`).join('');
+      <td>${e.ativo ? '<span class="chip st-concluida">Ativa</span>' : '<span class="chip st-cancelada">Inativa</span>'}${e.consulta_sitfis && e.ativo ? ' <span class="chip sitfis-on" title="Consulta de situação fiscal ligada">SITFIS</span>' : ''}</td></tr>`).join('');
     return barraFiltros(extra) + `<p class="nota">${lista.length} empresa(s). Clique numa empresa para ver as tarefas dela ou editar o cadastro.</p>` +
       (lista.length ? `<div class="scroll"><table class="usu emp"><thead><tr><th>Cód.</th><th>Empresa</th><th>CNPJ</th><th>Regime</th><th>Responsável</th><th>Abertas</th><th>Situação</th></tr></thead><tbody>${linhas}</tbody></table></div>` : vazio('Nenhuma empresa encontrada.'));
   }
@@ -2219,6 +2220,7 @@ function abrirEmpresa(id=null, aba='tarefas'){
       <div id="e-receita">${painelReceita(e.dados_receita, e.receita_em)}</div>
       <div class="campo"><label for="e-obs">Observações</label><textarea id="e-obs" name="obs" rows="3">${esc(e.obs||'')}</textarea></div>
       <label class="check"><input id="e-ativo" type="checkbox" name="ativo" ${e.ativo?'checked':''}> Empresa ativa (cliente atual)</label>
+      <label class="check" title="${souAdmin() ? 'O robô consulta no e-CAC nos dias 10 e 25 (tem custo no SERPRO)' : 'Só o administrador altera esta opção'}"><input id="e-sitfis" type="checkbox" name="consulta_sitfis" ${e.consulta_sitfis?'checked':''} ${souAdmin()?'':'disabled'}> Consultar situação fiscal <small style="color:var(--suave)">(robô nos dias 10 e 25 · precisa de CNPJ/CPF completo e procuração no e-CAC)</small></label>
     </div>
     <footer><button type="button" class="btn" data-acao="fechar">Cancelar</button><button class="btn primario">Salvar</button></footer></form>`;
   modal.innerHTML = `<div class="fundo-modal" data-acao="fundo-modal"><div class="modal largo">
@@ -2239,6 +2241,10 @@ function abrirEmpresa(id=null, aba='tarefas'){
     const dados = { codigo: cod ? Number(cod) : null, nome: up(d.nome), apelido: up(d.apelido), cnpj: (d.cnpj||'').trim() || null,
       regime: d.regime || null, cidade: up(d.cidade), responsavel: d.responsavel || null, obs: (d.obs||'').trim() || null, ativo: f.elements.ativo.checked };
     if (receitaNova){ dados.dados_receita = receitaNova; dados.receita_em = new Date().toISOString(); }
+    if (souAdmin()){
+      dados.consulta_sitfis = f.elements.consulta_sitfis.checked;
+      if (dados.consulta_sitfis && ![11, 14].includes(String(dados.cnpj || '').replace(/\D/g, '').length)){ toast('Para consultar a situação fiscal, preencha o CNPJ (14 números) ou CPF (11 números) completo.', { tipo:'erro', icone:'alerta', tempo:6000 }); return; }
+    }
     if (dados.codigo != null && S.empresas.some(x => x.codigo === dados.codigo && x.id !== id)
         && !(await confirmar(`Já existe outra empresa com o código ${dados.codigo}. Salvar mesmo assim?`, 'Salvar'))) return;
     const b = f.querySelector('button.primario'); b.disabled = true;
